@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 0 (Bootstrap & Environment Setup): minimal Django REST Framework backend (`GET /api/health/`) and React + Vite frontend verifying live proxy connectivity.
+Phase 1 (Data and Admin): `tickets` app with `Category` and `Ticket` models, migrations, Django Admin configuration, `Staff` role group, and idempotent `seed_demo` management command.
 
 ## Prerequisites (Windows)
 
@@ -35,7 +35,46 @@ cd backend
 
 Direct health check URL: `http://127.0.0.1:8000/api/health/`
 
-### 2. Frontend (React + Vite, port 5173)
+### 2. Seeding Demo Data (`seed_demo`)
+
+The `seed_demo` command creates the `Staff` group, two demo reporters (`reporter1`, `reporter2`), one demo technician (`tech1` assigned to `Staff`), 6 categories, and 12 sample tickets idempotently without overwriting existing edits or passwords.
+
+Interactive mode (prompts securely without echoing input):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe manage.py seed_demo
+```
+
+Non-interactive mode via temporary environment variables:
+
+```powershell
+cd backend
+$env:CAMPUSFIX_DEMO_REPORTER_PASSWORD = "<your-local-reporter-password>"
+$env:CAMPUSFIX_DEMO_TECH_PASSWORD = "<your-local-tech-password>"
+.\.venv\Scripts\python.exe manage.py seed_demo --noinput
+Remove-Item Env:CAMPUSFIX_DEMO_REPORTER_PASSWORD, Env:CAMPUSFIX_DEMO_TECH_PASSWORD
+```
+
+To reset a local demo user's password later:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe manage.py changepassword reporter1
+```
+
+### 3. Django Admin Access
+
+Create a local superuser interactively (never commit credentials):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe manage.py createsuperuser
+```
+
+Then start the backend server and open `http://127.0.0.1:8000/admin/`.
+
+### 4. Frontend (React + Vite, port 5173)
 
 First-time setup (if `node_modules` is not installed yet):
 
