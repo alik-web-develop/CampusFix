@@ -6,7 +6,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from accounts.permissions import (
@@ -131,11 +131,86 @@ class TicketViewSet(
 
     def partial_update(self, request, *args, **kwargs):
         ticket = self.get_object()
+        expected_state = {
+            'author_id': request.user.pk,
+            'status': Ticket.Status.OPEN,
+            'updated_at': ticket.updated_at,
+            'title': ticket.title,
+            'description': ticket.description,
+            'location': ticket.location,
+            'category_id': ticket.category_id,
+            'priority': ticket.priority,
+        }
         serializer = self.get_serializer(instance=ticket, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        updated_ticket = serializer.save()
+        update_fields = {'updated_at': timezone.now()}
+        for field_name, value in serializer.validated_data.items():
+            if field_name == 'category':
+                ticket.category = value
+                update_fields['category_id'] = value.pk
+            else:
+                setattr(ticket, field_name, value)
+                update_fields[field_name] = value
+        ticket.full_clean()
+
+        with transaction.atomic():
+            updated_rows = Ticket.objects.filter(
+                pk=ticket.pk,
+                **expected_state,
+            ).update(**update_fields)
+
+        if updated_rows == 0:
+            current_ticket = Ticket.objects.filter(pk=ticket.pk).first()
+            if current_ticket is None:
+                raise Http404
+            if (
+                current_ticket.author_id != request.user.pk
+                or current_ticket.status != Ticket.Status.OPEN
+            ):
+                raise PermissionDenied('Only the owner of an OPEN ticket may modify it.')
+            raise ValidationError(
+                {'detail': 'Ticket changed while editing; refresh and try again.'}
+            )
+
+        updated_ticket = Ticket.objects.select_related('author', 'category').get(pk=ticket.pk)
         read_data = TicketReadSerializer(updated_ticket).data
         return Response(read_data, status=status.HTTP_200_OK)
+
+    def destroy(self, request, *args, **kwargs):
+        ticket = self.get_object()
+        expected_state = {
+            'author_id': request.user.pk,
+            'status': Ticket.Status.OPEN,
+            'updated_at': ticket.updated_at,
+            'title': ticket.title,
+            'description': ticket.description,
+            'location': ticket.location,
+            'category_id': ticket.category_id,
+            'priority': ticket.priority,
+        }
+
+        with transaction.atomic():
+            deleted_rows, _ = Ticket.objects.filter(
+                pk=ticket.pk,
+                **expected_state,
+            ).delete()
+
+        if deleted_rows == 0:
+            current_ticket = Ticket.objects.filter(pk=ticket.pk).first()
+            if current_ticket is None:
+                raise Http404
+            if (
+                current_ticket.author_id != request.user.pk
+                or current_ticket.status != Ticket.Status.OPEN
+            ):
+                raise PermissionDenied(
+                    'Only the owner of an OPEN ticket may delete it.'
+                )
+            raise ValidationError(
+                {'detail': 'Ticket changed while deleting; refresh and try again.'}
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['patch'], url_path='status')
     def status(self, request, pk=None):

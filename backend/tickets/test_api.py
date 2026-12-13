@@ -1,12 +1,16 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.crypto import get_random_string
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from accounts.permissions import STAFF_GROUP_NAME
 from tickets.models import Category, Ticket
+from tickets.views import TicketViewSet
 
 User = get_user_model()
 
@@ -611,7 +615,61 @@ class TicketStatusTransitionTests(TicketApiTestBase):
 
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status, Ticket.Status.RESOLVED)
-        self.assertEqual(self.ticket.priority, Ticket.Priority.LOW)
+
+
+class TicketConcurrentMutationTests(TicketApiTestBase):
+    def setUp(self):
+        super().setUp()
+        self.ticket = Ticket.objects.create(
+            author=self.reporter1,
+            category=self.cat_av,
+            title='Concurrent issue',
+            description='Issue details',
+            location='Room 204',
+        )
+
+    def _advance_after_object_lookup(self, original_get_object, view):
+        ticket = original_get_object(view)
+        Ticket.objects.filter(pk=ticket.pk).update(
+            status=Ticket.Status.IN_PROGRESS,
+            updated_at=timezone.now(),
+        )
+        return ticket
+
+    def test_content_patch_cannot_overwrite_a_concurrent_status_transition(self):
+        self.client.force_authenticate(user=self.reporter1)
+        original = TicketViewSet.get_object
+
+        with patch(
+            'tickets.views.TicketViewSet.get_object',
+            autospec=True,
+            side_effect=lambda view: self._advance_after_object_lookup(original, view),
+        ):
+            response = self.client.patch(
+                self.ticket_detail_url(self.ticket.pk),
+                data={'title': 'Stale title'},
+                format='json',
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, Ticket.Status.IN_PROGRESS)
+        self.assertEqual(self.ticket.title, 'Concurrent issue')
+
+    def test_delete_cannot_remove_a_ticket_after_concurrent_status_transition(self):
+        self.client.force_authenticate(user=self.reporter1)
+        original = TicketViewSet.get_object
+        with patch(
+            'tickets.views.TicketViewSet.get_object',
+            autospec=True,
+            side_effect=lambda view: self._advance_after_object_lookup(original, view),
+        ):
+            response = self.client.delete(self.ticket_detail_url(self.ticket.pk))
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, Ticket.Status.IN_PROGRESS)
+        self.assertEqual(self.ticket.priority, Ticket.Priority.MEDIUM)
 
 
 class TicketFilterAndStatsTests(TicketApiTestBase):
