@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 5 (Fullstack integration): React ticket list, search and filters, create/edit/detail flows, technician status and priority actions, role-scoped dashboard statistics, and recent ticket table using the Django API.
+Phase 6 (Evidence & attachments): private, permission-checked image uploads and gallery are integrated with the existing ticket workflow. Ticket create JSON and session/CSRF authentication contracts remain unchanged.
 
 ## Prerequisites (Windows)
 
@@ -105,6 +105,45 @@ All unsafe requests (`POST`, `PATCH`, `DELETE`) use Django's `CsrfViewMiddleware
 | `DELETE /api/tickets/{id}/` | Owner of `OPEN` ticket (CSRF) | Returns `204` empty body; hidden returns `404`, non-owner or non-`OPEN` returns `403` |
 | `PATCH /api/tickets/{id}/status/` | Technician only (CSRF) | Accepts only `{status, priority}` (at least one); hidden returns `404`, non-technician on visible ticket returns `403` |
 | `GET /api/stats/` | Authenticated | Returns `{total, open, in_progress, resolved}` scoped to caller's visible tickets |
+
+### 6. Evidence & Attachments API (Phase 6)
+
+Uploads use the existing session cookie and `X-CSRFToken`; send `multipart/form-data` with field `image` and optional `kind` (`REPORT` or `REPAIR`). The frontend creates the ticket first, then uploads selected images separately. A failed image upload can be retried without creating the ticket again.
+
+| Method & Path | Access | Request / response |
+|---|---|---|
+| `GET /api/tickets/{id}/attachments/` | Authenticated, visible ticket | Array of attachment metadata including `id`, `kind`, `created_at`, sanitized `size`, uploader summary, and protected relative `content_url` |
+| `POST /api/tickets/{id}/attachments/` | Owner while OPEN; technician for visible unresolved ticket | Multipart `image`, optional `kind`; returns metadata with `201`; validation `400`, permission `403`, hidden ticket `404`, five-image cap/contention `409` |
+| `GET /api/tickets/{id}/attachments/{attachment_id}/content/` | Authenticated, visible ticket | Sanitized image bytes; private no-store, correct image MIME, `X-Content-Type-Options: nosniff` |
+| `DELETE /api/tickets/{id}/attachments/{attachment_id}/` | Uploader while unresolved and still authorized | `204`; hidden ticket or attachment `404`, unauthorized deletion `403` |
+
+Accepted inputs are JPEG, PNG, and WebP, maximum 5 MiB per file, maximum 4096 pixels on either axis and 16 million pixels total, maximum five attachments per ticket. Pillow decodes and re-encodes accepted images, removes metadata/EXIF, rejects animation, and stores only the sanitized raster under a random filename in `backend/private_media/`. There is no public media URL or Django static media route. Local filesystem access is private to the application host; this local demo is not a production media deployment.
+
+#### Phase 6 migration and verification
+
+Stop Django before taking the local SQLite backup and applying migrations. Keep the backup outside Git. If a private media folder already exists, copy it as part of the backup. The new migration only adds the Attachment table; it does not rewrite existing tickets or users.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pip install Pillow==13.0.0
+Copy-Item .\db.sqlite3 .\db.sqlite3.bak
+if (Test-Path .\private_media) { Copy-Item .\private_media .\private_media.bak -Recurse }
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe manage.py migrate
+```
+
+P6 frontend verification on 2026-12-14: `npm.cmd run lint` and `npm.cmd run build` passed (Vite 8.4.2, 2250 modules). This shell could not run any Django command: the existing `.venv` launcher points to an unavailable Microsoft Store Python executable, and the `py` launcher is absent. Pillow was pinned but not installed here; the P6 migration and new backend tests remain unverified. The user independently confirmed the pre-P6 Django check, migration consistency, and 34/34 backend tests; those results do not cover P6.
+
+Manual browser smoke check with Django on `127.0.0.1:8000` and Vite on `localhost:5173`:
+
+1. Sign in as a reporter, create a fictional ticket, select two harmless sample JPEG/PNG/WebP images by browse and drag/drop, and submit. Confirm one ticket is created and images appear on its detail page.
+2. Refresh the detail page, open each thumbnail, close with Escape, and confirm the images persist. In Network, verify upload is multipart, carries the current `X-CSRFToken`, and ticket create remains JSON.
+3. Simulate an upload failure by stopping Django after ticket creation; confirm the page retains the ticket and retries only the remaining image uploads after Django returns. Confirm there is no duplicate ticket.
+4. Sign in as a second reporter. Direct ticket details and attachment list/content URLs must return 404. Sign in as `tech1`; confirm visible unresolved ticket images load. Verify only the uploader has a delete control and the backend rejects unauthorized deletes.
+5. Try a text file renamed `.png`, a file over 5 MiB, and a sixth image. They must be rejected; resolve the ticket and confirm upload/delete controls are unavailable and API mutations return 403.
+6. Inspect an authorized content response: `image/jpeg`, `image/png`, or `image/webp`, `X-Content-Type-Options: nosniff`, and private/no-store cache headers. A `/media/...` URL must not expose the private file.
 
 #### Request & Response Examples
 

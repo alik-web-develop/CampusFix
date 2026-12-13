@@ -6,6 +6,13 @@ __pycache__/
 *.sqlite3
 db.sqlite3
 db.sqlite3-journal
+*.sqlite3-*
+*.sqlite3.bak
+*.db-journal
+backend/private_media/
+private_media/
+backend/private_media.bak/
+private_media.bak/
 .env
 .env.*
 !.env.example

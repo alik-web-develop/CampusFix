@@ -2,6 +2,30 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db import models
+from django.utils.deconstruct import deconstructible
+from django.core.files.storage import FileSystemStorage
+import uuid
+
+
+@deconstructible
+class PrivateAttachmentStorage(FileSystemStorage):
+    """Local storage with a settings-driven root and no public URL."""
+
+    def __init__(self):
+        super().__init__(location=None, base_url=None)
+
+    @property
+    def location(self):
+        return str(settings.PRIVATE_MEDIA_ROOT)
+
+    @property
+    def base_url(self):
+        return None
+
+
+def attachment_upload_path(instance, filename):
+    extension = filename.rsplit('.', 1)[-1].lower()
+    return f'attachments/{uuid.uuid4().hex}.{extension}'
 
 
 class Category(models.Model):
@@ -122,3 +146,19 @@ class Ticket(models.Model):
     def __str__(self):
         prefix = f'#{self.pk} ' if self.pk is not None else ''
         return f'{prefix}{self.title} ({self.status})'
+
+
+class Attachment(models.Model):
+    class Kind(models.TextChoices):
+        REPORT = 'REPORT', 'Report'
+        REPAIR = 'REPAIR', 'Repair'
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='attachments')
+    uploader = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ticket_attachments')
+    image = models.ImageField(storage=PrivateAttachmentStorage(), upload_to=attachment_upload_path, max_length=255)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.REPORT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    size = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ['created_at', 'id']

@@ -126,8 +126,12 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 
   let serializedBody
   if (body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    serializedBody = JSON.stringify(body)
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      serializedBody = body
+    } else {
+      headers['Content-Type'] = 'application/json'
+      serializedBody = JSON.stringify(body)
+    }
   }
 
   let response

@@ -1,10 +1,10 @@
 # CampusFix — Project state
 
 ## Current status
-- Phase: P5 — Vertical ticket workflow
-- Status: IMPLEMENTED_PENDING_REVIEW; backend/browser verification blocked
-- Last verified: 2026-12-14. Frontend lint and production build pass; Django checks and live browser ticket lifecycle could not run in this environment.
-- Workspace: C:\Users\Alik\Desktop\ExamProject (last confirmed committed checkpoint cc59262; P4/P5 work remains uncommitted).
+- Phase: P6 — Evidence and attachments
+- Status: IMPLEMENTED_PENDING_REVIEW; frontend checks pass, Django/browser verification blocked in this shell
+- Last verified: 2026-12-14. P6 frontend lint/build passed, including the ticket-operation progress UX follow-up. P6 backend checks and tests could not launch because this environment cannot access the interpreter referenced by backend/.venv.
+- Workspace: C:\Users\Alik\Desktop\ExamProject (existing work preserved; P6 changes are uncommitted).
 - Planned budget: 600 minutes.
 
 ## Phase tracker
@@ -30,7 +30,7 @@
 | P3 Ticket API and stats | PASS | Retained from v1. |
 | P4 React shell and auth | IMPLEMENTED_PENDING_REVIEW | Frontend checks pass; real browser/backend verification remains outstanding. |
 | P5 Vertical ticket workflow | IMPLEMENTED_PENDING_REVIEW | Frontend lint/build pass; backend tests and browser lifecycle remain blocked. |
-| P6 Evidence and attachments | NOT_STARTED | New v2 phase; do not begin without approval. |
+| P6 Evidence and attachments | IMPLEMENTED_PENDING_REVIEW | Additive Attachment migration, sanitized private image API, gallery/upload UI, accessible ticket-operation progress stages, and automated tests added. Frontend lint/build pass; backend checks/tests and browser gate remain outstanding. |
 | P7 Collaboration, assignment, activity | NOT_STARTED | New v2 phase. |
 | P8 Premium UX, Kanban, analytics | NOT_STARTED | Maps to v1 P6 UX; no P8 work started. |
 | P9 Profile and avatars | NOT_STARTED | New v2 phase. |
@@ -52,6 +52,7 @@
 - Verified runtimes: Python `3.12.10`, Node.js `v22.14.0`, npm `11.3.0`, Git `2.48.1.windows.1`.
 - Backend (`backend/.venv`, port `8000`):
   - Pinned in `backend/requirements.txt`: `Django==5.2.20`, `djangorestframework==3.18.3`, `asgiref==3.13.0`, `sqlparse==0.6.1`, `tzdata==2026.6`.
+  - Phase 6 adds pinned `Pillow==13.0.0`; it has not been installed or exercised in this shell.
   - Start command: `cd backend; .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000`
   - Seed command: `cd backend; .\.venv\Scripts\python.exe manage.py seed_demo`
   - Demo usernames in local `db.sqlite3` (passwords never stored in repo): `reporter1`, `reporter2` (`is_staff=False`), `tech1` (`Staff` group, `is_staff=False`).
@@ -63,6 +64,8 @@
 - Resumed the inherited Phase 4 implementation without replacing its design or architecture. Fixed the AuthContext session initialization call to satisfy react-hooks/set-state-in-effect by deferring async session sync to a microtask.
 - P4 code present: React Router guest/protected routes, session restoration through /api/auth/me/, CSRF-aware relative /api/ fetch client, login/register forms, logout, role-aware navigation, responsive SCSS shell, and live role-scoped /api/stats/ cards.
 - P5 adds ticket/category API wrappers, role-scoped filtered lists, technician All tickets/My tickets scopes, reusable create/edit form, detail/actions view, deletion confirmation, sequential technician transitions and live dashboard recent-ticket rows. Successful mutations refresh stats and recent tickets on re-entry. Backend PATCH/DELETE now use conditional current-OPEN writes to prevent a stale owner action racing a technician transition; two regression tests were added but could not run here.
+- P6 adds an Attachment model and additive migration; private local storage with no public URL; Pillow validation, bounded re-encoding, metadata removal and random names; permission-scoped list/upload/content/delete endpoints; failure and after-commit cleanup; multipart support in the existing CSRF client; drag/drop previews, gallery/lightbox, role-aware controls, and retry that does not recreate tickets. No P7 work was started.
+- P6 UX follow-up adds reusable accessible progress bars and operation status in ticket creation and attachment uploads: indeterminate while each server request is pending, determinate only by successful attachment count, actionable per-file retry errors, a completion confirmation before navigation, and reduced-motion support inherited from the existing global preference rule. No backend/auth/API behavior changed.
 
 ## Verification log
 | Date / phase | Command or manual check | Result / evidence |
@@ -119,3 +122,29 @@ Run the blocked Django checks and browser ticket lifecycle using the existing Py
 - Files: frontend `src/api/tickets.js`, `src/components/TicketTable.jsx`, `src/pages/{TicketsPage,TicketFormPage,TicketDetailsPage,DashboardPage}.jsx`, `src/utils/ticketPresentation.js`, routes/styles; backend `tickets/views.py` plus two stale-write regression cases in `tickets/test_api.py`; README and PROJECT_STATE.
 - README contains exact backend commands and manual reporter/technician lifecycle checks. Run them from the existing working VS Code Python terminal; do not recreate `.venv`.
 - Next action: complete blocked backend/browser verification and stop; do not begin Phase 6 before approval.
+
+## P6 verification (2026-12-14)
+| Check | Result |
+|---|---|
+| Pre-P6 Django system check | USER-CONFIRMED PASS; independently run by the user before this phase, not run here. |
+| Pre-P6 migration consistency | USER-CONFIRMED PASS; P6 migration has not yet been checked by Django. |
+| Pre-P6 backend suite | USER-CONFIRMED PASS, 34/34; baseline before P6 and excludes new tests. |
+| `frontend`: `npm.cmd run lint` | PASS, ESLint completed without errors or warnings. |
+| `frontend`: `npm.cmd run build` | PASS, Vite 8.4.2; 2250 modules transformed. |
+| Django `manage.py check`, migration consistency, backend suite including P6 tests | BLOCKED / NOT RUN: `.venv` launcher reports no Python at the Microsoft Store executable recorded in `pyvenv.cfg`; `py` is also unavailable. No environment recreation or dependency installation was attempted. |
+| Browser lifecycle, session/CSRF, role permissions, persistence after restart, responsive layout | NOT RUN; manual steps are in README. |
+| `git diff --check` | PASS, no whitespace errors. |
+| P6 UX follow-up: `npm.cmd run lint`, `npm.cmd run build` | PASS, ESLint clean; Vite 8.4.2 production build transformed 2252 modules. |
+
+## Phase 6 handoff
+- Backend adds `Attachment`, migration `0003_attachment`, a private storage backend, Pillow image sanitizer, scoped API endpoints, post-commit file cleanup and automated tests. Frontend adds FormData support to the shared CSRF client, upload methods, dropzone/previews, gallery/lightbox, role-aware controls and create-ticket upload retry. README documents limits, endpoints, migration backup and browser steps.
+- Migration `0003_attachment` only creates a table referencing existing tickets/users. It was not applied to the retained development database. Stop Django and back up SQLite/private media before applying it.
+- Tests added for re-encoding/EXIF removal, spoofed/oversize/animated/dimension rejection, five-image limit, visibility, content headers, deletion cleanup, unresolved technician uploads, resolved denial and multipart CSRF. They are NOT RUN in this shell.
+- User-confirmed baseline: Django check PASS, migration consistency PASS, backend tests 34/34 before P6. These results do not verify the new migration or tests.
+- Next action in the working PowerShell environment: from backend, install Pillow==13.0.0 into the existing environment, then run .\.venv\Scripts\python.exe manage.py check, .\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run, and .\.venv\Scripts\python.exe manage.py test. Apply manage.py migrate only after stopping Django and backing up the SQLite DB and private media. Then follow README browser steps. Stop at P6 pending review.
+
+### P6 animated-image validation follow-up (2026-12-14)
+- User-reported suite result before this fix: 39/40; the animation test received HTTP 201.
+- Root cause: the test built lossy WebP frames with pixel values `(0, 0, 0)` and `(1, 0, 0)` and never checked the encoded fixture. The reported HTTP 201 proves Pillow's `n_frames` check saw this posted file as one frame; the fixture did not establish that its bytes were animated. The sanitizer's existing frame check ran before `load()`, orientation handling, or re-encoding, so that request did not demonstrate acceptance of a genuine multi-frame image.
+- Fix: use contrasting red/blue frames with lossless WebP encoding and explicit duration/loop, then assert Pillow reports `is_animated` and `n_frames > 1` before posting it. Backend validation now rejects either Pillow's `is_animated` flag or any frame count other than one, still before decoding/conversion.
+- Verification: the targeted test was attempted after the fix but NOT RUN because this shell still cannot launch the Python executable referenced by the existing `.venv` (`No Python at ... WindowsApps ... python.exe`). The user-reported 39/40 is recorded as pre-fix evidence; the fixed test is not marked PASS until run in the working Python terminal.

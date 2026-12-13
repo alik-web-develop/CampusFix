@@ -123,6 +123,10 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Private uploads are served only by permission-checked API views. Never add a
+# MEDIA_URL route for this directory.
+PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

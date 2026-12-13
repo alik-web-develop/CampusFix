@@ -9,6 +9,7 @@ import { formatTicketDate, priorityVariant, statusLabel, statusVariant } from '.
 import { LoadingState } from '../components/ui/LoadingState'
 import { StatusDot } from '../components/ui/StatusDot'
 import { useAuth } from '../hooks/useAuth'
+import { AttachmentGallery } from '../components/attachments/AttachmentGallery'
 
 export function TicketDetailsPage() {
   const { id } = useParams()
@@ -94,6 +95,7 @@ export function TicketDetailsPage() {
           {isTechnician && ticket.status !== 'RESOLVED' && <p className="ticket-action-note">Status follows OPEN → IN_PROGRESS → RESOLVED. Priority can change while unresolved.</p>}
         </aside>
       </section>
+      <AttachmentGallery key={ticket.id} ticket={ticket} />
     </>
   )
 }

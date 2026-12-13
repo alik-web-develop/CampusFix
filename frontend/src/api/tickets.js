@@ -35,6 +35,21 @@ export function updateTicketStatus(id, changes) {
   return api.patch(`/api/tickets/${encodeURIComponent(id)}/status/`, changes)
 }
 
+export function fetchTicketAttachments(ticketId, signal) {
+  return api.get(`/api/tickets/${encodeURIComponent(ticketId)}/attachments/`, { signal })
+}
+
+export function uploadTicketAttachment(ticketId, file, kind = 'REPORT') {
+  const body = new FormData()
+  body.append('image', file)
+  body.append('kind', kind)
+  return api.post(`/api/tickets/${encodeURIComponent(ticketId)}/attachments/`, body)
+}
+
+export function deleteTicketAttachment(ticketId, attachmentId) {
+  return api.delete(`/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}/`)
+}
+
 export function notifyTicketsChanged() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('campusfix:tickets-changed'))

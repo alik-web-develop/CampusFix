@@ -1,7 +1,21 @@
 from django.contrib import admin
 from django.db.models import Count
 
-from tickets.models import Category, Ticket
+from tickets.models import Attachment, Category, Ticket
+
+
+@admin.register(Attachment)
+class AttachmentAdmin(admin.ModelAdmin):
+    list_display = ('id', 'ticket', 'uploader', 'kind', 'size', 'created_at')
+    fields = ('ticket', 'uploader', 'kind', 'size', 'created_at')
+    readonly_fields = ('ticket', 'uploader', 'kind', 'size', 'created_at')
+    list_select_related = ('ticket', 'uploader')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Category)
