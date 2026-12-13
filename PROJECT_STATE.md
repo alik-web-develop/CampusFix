@@ -1,10 +1,10 @@
 # CampusFix — Project state
 
 ## Current status
-- Phase: P2 — Auth and authorization foundation
+- Phase: P3 — Ticket API and statistics
 - Status: PASS
-- Last verified: 2026-12-13 (all P2 backend checks, 23 unit/integration tests, migration consistency check, real HTTP cookie/CSRF/proxy flow, and frontend lint/build passed).
-- Workspace expected: `C:\Users\Alik\Desktop\ExamProject` (Git checkpoint `f9a4127`; P2 changes uncommitted awaiting review).
+- Last verified: 2026-12-13 (all P3 backend checks, 32 unit/integration tests, migration consistency check, real HTTP ticket lifecycle via Vite proxy, and frontend lint/build passed).
+- Workspace expected: `C:\Users\Alik\Desktop\ExamProject` (Git checkpoint `67804d1`; P3 changes uncommitted awaiting review).
 - Planned budget: 600 minutes.
 
 ## Phase tracker
@@ -12,8 +12,8 @@
 |---|---|---|
 | P0 Bootstrap | PASS | Committed at `62b6785`. Django checks/tests/migrations, frontend lint/build, direct + proxied `/api/health/`, and browser check passed. |
 | P1 Data and admin | PASS | Committed at `f9a4127`. `tickets` app, models, migrations, admin, `seed_demo`, 12 tests, ORM inspection, and `/api/health/` passed. |
-| P2 Auth | PASS | `accounts` app, session/CSRF config, `/api/auth/{csrf,register,login,logout,me}/`, `permissions.py`, 23 tests, real HTTP proxy/cookie/CSRF flow, and frontend lint/build passed on 2026-12-13. |
-| P3 Ticket API and stats | NOT_STARTED | — |
+| P2 Auth | PASS | Committed at `67804d1`. `accounts` app, session/CSRF config, `/api/auth/*`, `permissions.py`, 23 tests, real HTTP proxy/cookie/CSRF flow, and frontend lint/build passed. |
+| P3 Ticket API and stats | PASS | `tickets` serializers, `/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/status/`, `/api/stats/`, 32 tests, full HTTP lifecycle via Vite proxy, and frontend lint/build passed on 2026-12-13. |
 | P4 React shell and auth | NOT_STARTED | — |
 | P5 Ticket workflow | NOT_STARTED | — |
 | P6 UX | NOT_STARTED | — |
@@ -27,53 +27,44 @@
 - Backend (`backend/.venv`, port `8000`):
   - Pinned in `backend/requirements.txt`: `Django==5.2.20`, `djangorestframework==3.18.3`, `asgiref==3.13.0`, `sqlparse==0.6.1`, `tzdata==2026.6`.
   - Start command: `cd backend; .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000`
-  - Seed command: `cd backend; .\.venv\Scripts\python.exe manage.py seed_demo` (or `--noinput` with `CAMPUSFIX_DEMO_REPORTER_PASSWORD` and `CAMPUSFIX_DEMO_TECH_PASSWORD`).
-  - Demo usernames in local `db.sqlite3` (passwords never stored in repo): `reporter1`, `reporter2` (ordinary users, `is_staff=False`), `tech1` (member of `Staff` group, `is_staff=False`).
+  - Seed command: `cd backend; .\.venv\Scripts\python.exe manage.py seed_demo`
+  - Demo usernames in local `db.sqlite3` (passwords never stored in repo): `reporter1`, `reporter2` (`is_staff=False`), `tech1` (`Staff` group, `is_staff=False`).
 - Frontend (`frontend/`, port `5173` strict):
   - Installed (`frontend/package.json` + `frontend/package-lock.json`): `react@19.3.1`, `react-dom@19.3.1`, `vite@8.4.2`, `@vitejs/plugin-react@6.3.1`, `eslint@10.17.0`, `@eslint/js@10.0.1`, `eslint-plugin-react-hooks@7.1.1`, `eslint-plugin-react-refresh@0.5.8`, `globals@17.15.0`.
   - Start command: `cd frontend; npm run dev`
 
 ## Latest changes
-- Created `backend/accounts/` app (using built-in `User`, no custom user model or extra migrations) and registered `'accounts'` in `backend/config/settings.py`.
-- Configured explicit local session/CSRF settings in `backend/config/settings.py`: `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = 'Lax'`, `CSRF_COOKIE_HTTPONLY = False`, `CSRF_COOKIE_SAMESITE = 'Lax'`, `CSRF_TRUSTED_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173']`.
-- Implemented centralized role resolution and ticket visibility/action helpers in `backend/accounts/permissions.py`:
-  - `is_technician(user)` checks `user.is_authenticated and user.is_active` and `Staff` group membership (`is_staff` and `is_superuser` alone do not grant technician access).
-  - `get_user_role(user)`, `get_visible_tickets_queryset(user, queryset=None)`, `can_view_ticket`, `can_edit_or_delete_ticket`, `can_update_ticket_status`, and DRF `IsTechnician`.
-- Implemented `serialize_user`, `validate_registration_payload`, and `validate_login_payload` in `backend/accounts/serializers.py` (using `UnicodeUsernameValidator`, `validate_email`, `validate_password`, and strict allowed-field checks to reject role escalation fields).
-- Implemented auth endpoints in `backend/accounts/views.py`, `backend/accounts/urls.py`, and `backend/config/urls.py`:
-  - `GET /api/auth/csrf/` (public, `@ensure_csrf_cookie`, `@never_cache`)
-  - `POST /api/auth/register/` (native Django CSRF-protected JSON view, `@never_cache`, returns `201` without auto-login)
-  - `POST /api/auth/login/` (native Django CSRF-protected JSON view, `@never_cache`, `authenticate()` + `login()`, rotates session & CSRF token, generic `400` for invalid/inactive)
-  - `POST /api/auth/logout/` (native Django CSRF-protected view, `@never_cache`, returns `401` JSON if unauthenticated, `204` empty body on logout)
-  - `GET /api/auth/me/` (DRF `@api_view(['GET'])` + `IsAuthenticated` + `@never_cache`, returns `200` `{id, username, email, role}` or `403` JSON when unauthenticated)
-- Added 11 auth/CSRF/authorization tests in `backend/accounts/tests.py` (total suite: 23 tests).
-- Updated `README.md` with auth contracts, role rules, and CSRF/session workflow.
+- Extended `backend/accounts/permissions.py` with `IsActiveAuthenticated`, `IsOwnerOfOpenTicket`, and `IsTechnicianObjectPermission` (ensuring `get_object()` scopes visibility to `404` before object-level `403` runs on `/status/`).
+- Created `backend/tickets/serializers.py` with separate read/write serializers (`CategorySerializer`, `TicketAuthorSerializer`, `TicketCategorySummarySerializer`, `TicketReadSerializer`, `TicketWriteSerializer`, `TicketStatusUpdateSerializer`), explicit input allowlists (`TICKET_WRITE_ALLOWED_FIELDS`, `TICKET_STATUS_ALLOWED_FIELDS`), strict raw type checking, trimming/blank enforcement, `full_clean()` before save, and transition validation.
+- Implemented `CategoryListView`, `TicketViewSet` (`GET`, `POST`, `PATCH`, `DELETE`, `PATCH .../status/`, `PUT` disabled, `select_related('author', 'category')`, validated `search`/`status`/`priority`/`category` filters, optimistic compare-and-set atomic `UPDATE` for status transitions, `@never_cache`), and `stats_view` (`GET /api/stats/` using ORM `Count(..., filter=Q(...))`) in `backend/tickets/views.py`.
+- Wired `/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/`, `/api/tickets/{id}/status/`, and `/api/stats/` in `backend/tickets/urls.py` and `backend/config/urls.py`.
+- Added 9 comprehensive API/security test methods across 5 test classes in `backend/tickets/test_api.py` (total suite: 32 tests).
+- Updated `README.md` with full ticket/category/stats API contracts, examples, filter/transition rules, and React integration requirements.
 
 ## Verification log
 | Date / phase | Command or manual check | Result / evidence |
 |---|---|---|
-| 2026-12-13 / P0 | Baseline P0 suite | PASS (commit `62b6785`) |
-| 2026-12-13 / P1 | Baseline P1 suite | PASS (commit `f9a4127`) |
-| 2026-12-13 / P2 | `backend\.venv\Scripts\python.exe manage.py check` | PASS (`System check identified no issues (0 silenced).`) |
-| 2026-12-13 / P2 | `backend\.venv\Scripts\python.exe manage.py test -v 2` | PASS (`Ran 23 tests in 27.532s — OK`: 1 `config`, 11 `tickets`, 11 `accounts`) |
-| 2026-12-13 / P2 | `backend\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run` | PASS (`No changes detected`) |
-| 2026-12-13 / P2 | `npm run lint` & `npm run build` (in `frontend/`) | PASS (ESLint 0 errors/warnings; `vite build` 95ms) |
-| 2026-12-13 / P2 | Real HTTP auth/CSRF/cookie flow via `http://localhost:5173/api/...` (Vite proxy) & `http://127.0.0.1:8000/api/health/` using disposable user | PASS (health 200; csrf 200; unauthenticated/no-CSRF POSTs rejected 403; register 201 w/o login; login 200 + `sessionid` + rotated `csrftoken`; me 200; logout 204; post-logout me 403; disposable user deleted) |
+| 2026-12-13 / P0–P2 | Baselines P0 (`62b6785`), P1 (`f9a4127`), P2 (`67804d1`) | PASS |
+| 2026-12-13 / P3 | `backend\.venv\Scripts\python.exe manage.py check` | PASS (`System check identified no issues (0 silenced).`) |
+| 2026-12-13 / P3 | `backend\.venv\Scripts\python.exe manage.py test -v 2` | PASS (`Ran 32 tests in 56.035s — OK`: 1 `config`, 11 `tickets.tests`, 11 `accounts.tests`, 9 `tickets.test_api`) |
+| 2026-12-13 / P3 | `backend\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run` | PASS (`No changes detected`) |
+| 2026-12-13 / P3 | `npm run lint` & `npm run build` (in `frontend/`) | PASS (ESLint 0 errors/warnings; `vite build` 97ms) |
+| 2026-12-13 / P3 | Live HTTP ticket lifecycle via Vite proxy (`http://localhost:5173/api/...`) with disposable Rep A, Rep B, Tech | PASS (direct/proxied health 200; register 201; login 200; categories 200; no-CSRF POST 403; Rep A create 201; Rep B isolation 404; Rep A edit OPEN 200; Tech search + OPEN->IN_PROGRESS(HIGH)->RESOLVED 200; Rep A sees RESOLVED 200 & edit/delete 403; scoped stats Rep A & Tech; create/delete OPEN 201->204; logout 204; disposable rows cleaned) |
 
 ## Decisions / open issues
-- **Phase 3 reminder (CRITICAL):** DRF `ModelSerializer` does **not** automatically call `Model.clean()`. In Phase 3, ticket serializers must explicitly trim text fields, reject blank/whitespace-only inputs, enforce protected fields, and validate transitions in serializer validation (or explicitly invoke `full_clean()` / shared validation helpers).
-- Native Django function views (`register_view`, `login_view`, `logout_view`) were chosen over DRF `APIView` for auth writes because DRF `APIView` wraps views in `@csrf_exempt` and `SessionAuthentication.enforce_csrf()` only runs for authenticated users, which would leave anonymous login/register unprotected against login CSRF.
-- Unauthenticated `GET /api/auth/me/` returns DRF-standard `403` JSON (`Authentication credentials were not provided.`), whereas unauthenticated `POST /api/auth/logout/` returns `401` JSON; both match the `MASTER_PLAN.md` contract and avoid HTML login redirects.
-- Note: A pre-existing Vite dev process (PID 20872) was already running on port 5173 during HTTP proxy verification and was left undisturbed; the temporary Django verification process was stopped cleanly afterward.
+- **Concurrent status transitions on SQLite**: `select_for_update()` does not provide row-level locks in SQLite; instead, `TicketViewSet.status` executes an atomic `Ticket.objects.filter(pk=..., status=current_status).update(..., updated_at=timezone.now())` inside `transaction.atomic()` and rejects stale concurrent updates (`updated_rows == 0`) with HTTP `400`.
+- **Object-level technician check (`IsTechnicianObjectPermission`)**: runs `get_object()` on the scoped `get_queryset()` first so hidden tickets return `404` even on `/api/tickets/{id}/status/`, while visible tickets return `403` for non-technicians.
+- **Required frontend integration rules (Phase 4 & 5)**: React must use relative `/api/` paths, send session cookies, read current `csrftoken` (including rotated token after login), handle `400`/`401`/`403`/`404` and non-JSON CSRF HTML errors safely, submit `category_id`, and never treat UI checks as a security boundary.
+- Note: Existing local `db.sqlite3` retained intact (`Users: 4` including existing superuser + 3 demo users, `Categories: 6`, `Tickets: 12`). Pre-existing Vite dev process on port 5173 was left running undisturbed; temporary Django server was stopped cleanly.
 
 ## Next action
-Await user review and explicit approval to begin **P3 — Ticket API and statistics** (`/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/`, `/api/tickets/{id}/status/`, `/api/stats/`, serializers with explicit validation, and access/transition tests).
+Await user review and explicit approval to begin **P4 — React shell and real authentication** (design tokens, responsive layout, React Router, `AuthContext`, CSRF-aware fetch client, login/register pages, protected routes, and logout).
 
 ## Handoff template (append/update after each phase)
-- Date / phase / agent: 2026-12-13 / P2 — Auth and authorization foundation / Antigravity
-- Scope and changed files: `README.md`, `PROJECT_STATE.md`, `backend/config/settings.py`, `backend/config/urls.py`, `backend/accounts/` (`__init__.py`, `admin.py`, `apps.py`, `models.py`, `permissions.py`, `serializers.py`, `urls.py`, `views.py`, `tests.py`, `migrations/__init__.py`).
-- Decisions (and user approval if needed): Used native Django CSRF-protected views for `csrf`/`register`/`login`/`logout` and DRF `IsAuthenticated` for `me`; explicit `CSRF_TRUSTED_ORIGINS` for `localhost:5173` and `127.0.0.1:5173`; centralized `permissions.py` helpers decoupled from `is_staff`/`is_superuser`.
-- Commands and actual results: `manage.py check` OK, `manage.py test -v 2` 23/23 OK, `makemigrations --check --dry-run` No changes detected, `npm run lint` & `npm run build` OK, live HTTP + Vite proxy cookie/CSRF/session rotation verification OK.
-- Manual checks not performed: Interactive browser DevTools login/logout test (frontend auth UI is Phase 4).
-- Known issues / blockers: None for P2. Changes are uncommitted pending user review.
-- Next action (await user approval): Wait for user approval to start P3 (Ticket API and statistics).
+- Date / phase / agent: 2026-12-13 / P3 — Ticket API and statistics / Antigravity
+- Scope and changed files: `README.md`, `PROJECT_STATE.md`, `backend/accounts/permissions.py`, `backend/config/urls.py`, `backend/tickets/serializers.py`, `backend/tickets/views.py`, `backend/tickets/urls.py`, `backend/tickets/test_api.py`.
+- Decisions (and user approval if needed): Separate read/write serializers with explicit field allowlists and raw type checks; `http_method_names` omitting `PUT`; compare-and-set atomic update for SQLite concurrency safety; `IsTechnicianObjectPermission` preserving 404 on hidden tickets.
+- Commands and actual results: `manage.py check` OK, `manage.py test -v 2` 32/32 OK, `makemigrations --check --dry-run` No changes detected, `npm run lint` & `npm run build` OK, live HTTP Vite proxy ticket lifecycle OK.
+- Manual checks not performed: Browser UI integration (frontend ticket/auth UI belongs to Phase 4 and Phase 5).
+- Known issues / blockers: None for P3. Changes are uncommitted pending user review.
+- Next action (await user approval): Wait for user approval to start P4 (React shell and real authentication).

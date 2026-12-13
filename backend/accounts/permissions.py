@@ -64,6 +64,16 @@ def can_update_ticket_status(user):
     return is_technician(user)
 
 
+class IsActiveAuthenticated(BasePermission):
+    """Allow access only to authenticated, active users."""
+
+    message = 'Authentication credentials were not provided.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+
 class IsTechnician(BasePermission):
     """DRF permission allowing access only to active Staff-group technicians."""
 
@@ -71,3 +81,32 @@ class IsTechnician(BasePermission):
 
     def has_permission(self, request, view):
         return is_technician(request.user)
+
+
+class IsTechnicianObjectPermission(BasePermission):
+    """
+    Object-level technician check so get_object() runs on the scoped queryset
+    first and returns 404 for tickets hidden from the caller.
+    """
+
+    message = 'Technician role is required for this action.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+    def has_object_permission(self, request, view, obj):
+        return is_technician(request.user)
+
+
+class IsOwnerOfOpenTicket(BasePermission):
+    """Allow content modification/deletion only by the owner of an OPEN ticket."""
+
+    message = 'Only the owner of an OPEN ticket may modify or delete it.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+    def has_object_permission(self, request, view, obj):
+        return can_edit_or_delete_ticket(request.user, obj)

@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 2 (Auth & Authorization Foundation): `accounts` app implementing Django session authentication, CSRF protection, registration, login, logout, current-user endpoint, and centralized role/visibility helpers.
+Phase 3 (Ticket API & Statistics): functional Django REST Framework backend with categories, role-scoped ticket CRUD, search/filtering, technician status/priority transitions, and dashboard statistics.
 
 ## Prerequisites (Windows)
 
@@ -74,26 +74,91 @@ cd backend
 
 Then start the backend server and open `http://127.0.0.1:8000/admin/`.
 
-### 4. Authentication, Roles & CSRF Workflow (Phase 2)
+### 4. Authentication, Roles & CSRF Workflow
 
 #### Roles
-- `reporter`: default role for all registered users. Can access only their own tickets.
-- `technician`: active user belonging to the Django `Staff` group. Can access all tickets and update ticket status/priority in Phase 3+.
-- Django's `is_staff` and `is_superuser` flags control Django Admin access and do **not** automatically grant the `technician` role (a superuser must explicitly be in `Staff` to be a technician).
+- `reporter`: default role for all registered users. Can view/create tickets and edit/delete only their own `OPEN` tickets.
+- `technician`: active user belonging to the Django `Staff` group. Can view all tickets, update status/priority via `/api/tickets/{id}/status/`, and manage their own `OPEN` tickets.
+- Django's `is_staff` and `is_superuser` flags control Django Admin access and do **not** automatically grant the `technician` role.
 
 #### Auth & CSRF Endpoints
-All unsafe requests (`POST`, `PATCH`, `DELETE`) use Django's `CsrfViewMiddleware` and require both the `csrftoken` cookie and the `X-CSRFToken` header. Session cookies are `HttpOnly` (`SameSite=Lax`). Because Django rotates the CSRF token on `login()`, clients must read the updated `csrftoken` cookie after logging in. Auth responses include `Cache-Control: no-store`.
+All unsafe requests (`POST`, `PATCH`, `DELETE`) use Django's `CsrfViewMiddleware` and require both the `csrftoken` cookie and the `X-CSRFToken` header. Session cookies are `HttpOnly` (`SameSite=Lax`). Because Django rotates the CSRF token on `login()`, clients must read the updated `csrftoken` cookie after logging in. Private/auth responses include `Cache-Control: no-store`.
 
 | Method & Path | Access | Request Body | Success Response | Notes |
 |---|---|---|---|---|
 | `GET /api/health/` | Public | — | `200` `{"status": "ok"}` | Health check |
 | `GET /api/auth/csrf/` | Public | — | `200` `{"detail": "CSRF cookie set"}` | Sets `csrftoken` cookie |
-| `POST /api/auth/register/` | Public (CSRF required) | `{"username", "email", "password"}` | `201` `{id, username, email, role}` | Always creates `reporter`; rejects extra/protected fields (`400`); no auto-login |
-| `POST /api/auth/login/` | Public (CSRF required) | `{"username", "password"}` | `200` `{id, username, email, role}` | Sets `sessionid` cookie and rotates `csrftoken`; invalid/inactive returns generic `400` |
-| `POST /api/auth/logout/` | Authenticated (CSRF required) | `{}` | `204` empty body | Flushes session; unauthenticated returns `401` JSON |
-| `GET /api/auth/me/` | Authenticated | — | `200` `{id, username, email, role}` | Unauthenticated returns `403` JSON (no redirect) |
+| `POST /api/auth/register/` | Public (CSRF) | `{"username", "email", "password"}` | `201` `{id, username, email, role}` | Always creates `reporter`; rejects extra fields (`400`); no auto-login |
+| `POST /api/auth/login/` | Public (CSRF) | `{"username", "password"}` | `200` `{id, username, email, role}` | Sets `sessionid` and rotates `csrftoken`; invalid/inactive returns generic `400` |
+| `POST /api/auth/logout/` | Authenticated (CSRF) | `{}` | `204` empty body | Flushes session; unauthenticated returns `401` JSON |
+| `GET /api/auth/me/` | Authenticated | — | `200` `{id, username, email, role}` | Unauthenticated returns `403` JSON |
 
-### 5. Frontend (React + Vite, port 5173)
+### 5. Ticket, Category & Statistics API (Phase 3)
+
+| Method & Path | Access | Notes |
+|---|---|---|
+| `GET /api/categories/` | Authenticated | Read-only array `[{id, name, description}]` ordered by `name, id` |
+| `GET /api/tickets/` | Authenticated | Role-scoped plain JSON array ordered by `-created_at, -id` |
+| `POST /api/tickets/` | Authenticated (CSRF) | Accepts only `{title, description, location, category_id}`; server sets `author`, `status="OPEN"`, `priority="MEDIUM"` |
+| `GET /api/tickets/{id}/` | Authenticated | Scoped ticket object; hidden foreign tickets return `404` |
+| `PATCH /api/tickets/{id}/` | Owner of `OPEN` ticket (CSRF) | Accepts only `{title, description, location, category_id}`; rejects protected fields (`400`); `PUT` disabled (`405`) |
+| `DELETE /api/tickets/{id}/` | Owner of `OPEN` ticket (CSRF) | Returns `204` empty body; hidden returns `404`, non-owner or non-`OPEN` returns `403` |
+| `PATCH /api/tickets/{id}/status/` | Technician only (CSRF) | Accepts only `{status, priority}` (at least one); hidden returns `404`, non-technician on visible ticket returns `403` |
+| `GET /api/stats/` | Authenticated | Returns `{total, open, in_progress, resolved}` scoped to caller's visible tickets |
+
+#### Request & Response Examples
+
+Create ticket (`POST /api/tickets/`):
+
+```json
+{
+  "title": "Projector not working",
+  "description": "The projector does not turn on.",
+  "location": "Room 204",
+  "category_id": 1
+}
+```
+
+Ticket response (`201` / `200`):
+
+```json
+{
+  "id": 1,
+  "author": { "id": 1, "username": "reporter1" },
+  "category": { "id": 1, "name": "Projectors & AV" },
+  "title": "Projector not working",
+  "description": "The projector does not turn on.",
+  "location": "Room 204",
+  "status": "OPEN",
+  "priority": "MEDIUM",
+  "created_at": "2026-12-13T17:00:00Z",
+  "updated_at": "2026-12-13T17:00:00Z"
+}
+```
+
+Status/priority update (`PATCH /api/tickets/{id}/status/`):
+
+```json
+{
+  "status": "IN_PROGRESS",
+  "priority": "HIGH"
+}
+```
+
+#### Status Transition, Search/Filter & Stats Rules
+- **Transitions**: `OPEN -> IN_PROGRESS -> RESOLVED` only; same status is allowed while unresolved (for priority-only updates); skipping (`OPEN -> RESOLVED`), backward transitions, or any edit to `RESOLVED` tickets return `400`.
+- **Filters on `GET /api/tickets/`**: `search` (case-insensitive partial match across `title`, `description`, `location`), `status` (`OPEN`, `IN_PROGRESS`, `RESOLVED`), `priority` (`LOW`, `MEDIUM`, `HIGH`), `category` (positive integer ID). Invalid filter values return `400`; valid nonexistent category IDs return `[]`.
+- **Statistics (`GET /api/stats/`)**: single ORM `aggregate()` scoped to `get_visible_tickets_queryset(request.user)`. Returns zeros when empty; ignores query parameters.
+
+#### Frontend Integration Requirements (Phase 4 & 5)
+- Always call relative `/api/...` paths so requests go through the Vite proxy on the same origin.
+- Include session cookies (`credentials: 'same-origin'` or default same-origin `fetch`).
+- Read the current `csrftoken` cookie and send it in `X-CSRFToken` on unsafe requests (`POST`, `PATCH`, `DELETE`), re-reading the rotated cookie after login.
+- Handle `400`, `401`, `403`, and `404` explicitly, and handle non-JSON responses (such as HTML CSRF failure pages) without crashing.
+- Submit `category_id` (integer) in ticket create/edit payloads.
+- Never rely on frontend role/UI checks as the security boundary; all authorization lives on the backend.
+
+### 6. Frontend (React + Vite, port 5173)
 
 First-time setup (if `node_modules` is not installed yet):
 
