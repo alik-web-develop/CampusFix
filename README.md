@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 1 (Data and Admin): `tickets` app with `Category` and `Ticket` models, migrations, Django Admin configuration, `Staff` role group, and idempotent `seed_demo` management command.
+Phase 2 (Auth & Authorization Foundation): `accounts` app implementing Django session authentication, CSRF protection, registration, login, logout, current-user endpoint, and centralized role/visibility helpers.
 
 ## Prerequisites (Windows)
 
@@ -74,7 +74,26 @@ cd backend
 
 Then start the backend server and open `http://127.0.0.1:8000/admin/`.
 
-### 4. Frontend (React + Vite, port 5173)
+### 4. Authentication, Roles & CSRF Workflow (Phase 2)
+
+#### Roles
+- `reporter`: default role for all registered users. Can access only their own tickets.
+- `technician`: active user belonging to the Django `Staff` group. Can access all tickets and update ticket status/priority in Phase 3+.
+- Django's `is_staff` and `is_superuser` flags control Django Admin access and do **not** automatically grant the `technician` role (a superuser must explicitly be in `Staff` to be a technician).
+
+#### Auth & CSRF Endpoints
+All unsafe requests (`POST`, `PATCH`, `DELETE`) use Django's `CsrfViewMiddleware` and require both the `csrftoken` cookie and the `X-CSRFToken` header. Session cookies are `HttpOnly` (`SameSite=Lax`). Because Django rotates the CSRF token on `login()`, clients must read the updated `csrftoken` cookie after logging in. Auth responses include `Cache-Control: no-store`.
+
+| Method & Path | Access | Request Body | Success Response | Notes |
+|---|---|---|---|---|
+| `GET /api/health/` | Public | — | `200` `{"status": "ok"}` | Health check |
+| `GET /api/auth/csrf/` | Public | — | `200` `{"detail": "CSRF cookie set"}` | Sets `csrftoken` cookie |
+| `POST /api/auth/register/` | Public (CSRF required) | `{"username", "email", "password"}` | `201` `{id, username, email, role}` | Always creates `reporter`; rejects extra/protected fields (`400`); no auto-login |
+| `POST /api/auth/login/` | Public (CSRF required) | `{"username", "password"}` | `200` `{id, username, email, role}` | Sets `sessionid` cookie and rotates `csrftoken`; invalid/inactive returns generic `400` |
+| `POST /api/auth/logout/` | Authenticated (CSRF required) | `{}` | `204` empty body | Flushes session; unauthenticated returns `401` JSON |
+| `GET /api/auth/me/` | Authenticated | — | `200` `{id, username, email, role}` | Unauthenticated returns `403` JSON (no redirect) |
+
+### 5. Frontend (React + Vite, port 5173)
 
 First-time setup (if `node_modules` is not installed yet):
 
@@ -90,7 +109,7 @@ cd frontend
 npm run dev
 ```
 
-Open `http://localhost:5173/` (or `http://127.0.0.1:5173/`) in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000`.
+Open `http://localhost:5173/` (or `http://127.0.0.1:5173/`) in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` with `changeOrigin: false`, and Django configures `CSRF_TRUSTED_ORIGINS` for both `http://localhost:5173` and `http://127.0.0.1:5173`.
 
 ## Verification Commands (Windows PowerShell)
 
