@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 3 (Ticket API & Statistics): functional Django REST Framework backend with categories, role-scoped ticket CRUD, search/filtering, technician status/priority transitions, and dashboard statistics.
+Phase 4 (React shell and real authentication): React application shell with session-based auth, CSRF-protected login/registration/logout, protected routes, responsive role-aware navigation, and live role-scoped dashboard statistics. Ticket workflow screens remain planned for Phase 5.
 
 ## Prerequisites (Windows)
 
@@ -176,6 +176,23 @@ npm run dev
 
 Open `http://localhost:5173/` (or `http://127.0.0.1:5173/`) in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` with `changeOrigin: false`, and Django configures `CSRF_TRUSTED_ORIGINS` for both `http://localhost:5173` and `http://127.0.0.1:5173`.
 
+## Phase 4 Verification and Manual Smoke Check
+
+Automated frontend checks on 2026-12-13:
+- npm run lint — passed with no errors or warnings.
+- npm run build — passed with Vite 8.4.2.
+
+The Django checks and backend test suite were not run because the checked-in virtual environment points to a missing Python executable. Browser verification was also unavailable because the computer-use browser tool failed to initialize. Do not treat the earlier Phase 3 backend test result as a Phase 4 verification.
+
+After restoring the Python 3.12 interpreter, start Django (127.0.0.1:8000) and Vite (localhost:5173), then verify:
+
+1. Register a new account; confirm registration creates a reporter and returns to the sign-in page.
+2. Sign in; confirm the dashboard shows reporter role and live /api/stats/ values.
+3. Refresh the dashboard; confirm the session remains and the protected route stays open.
+4. Sign out; visit /dashboard directly and confirm it redirects to /login.
+5. Try invalid credentials and a duplicate username; confirm errors are visible.
+6. Sign in as seeded tech1; confirm technician role and campus-wide statistics.
+7. Check the layout at 390px and desktop width.
 ## Verification Commands (Windows PowerShell)
 
 ### Backend

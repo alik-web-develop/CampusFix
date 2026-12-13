@@ -1,10 +1,10 @@
 # CampusFix — Project state
 
 ## Current status
-- Phase: P3 — Ticket API and statistics
-- Status: PASS
-- Last verified: 2026-12-13 (all P3 backend checks, 32 unit/integration tests, migration consistency check, real HTTP ticket lifecycle via Vite proxy, and frontend lint/build passed).
-- Workspace expected: `C:\Users\Alik\Desktop\ExamProject` (Git checkpoint `67804d1`; P3 changes uncommitted awaiting review).
+- Phase: P4 — React shell and real authentication
+- Status: IMPLEMENTED; verification partially blocked
+- Last verified: 2026-12-13. Frontend lint and production build pass; Django checks and live browser auth verification could not run in this environment.
+- Workspace: C:\Users\Alik\Desktop\ExamProject (last committed checkpoint cc59262; inherited P4 changes remain uncommitted).
 - Planned budget: 600 minutes.
 
 ## Phase tracker
@@ -14,7 +14,7 @@
 | P1 Data and admin | PASS | Committed at `f9a4127`. `tickets` app, models, migrations, admin, `seed_demo`, 12 tests, ORM inspection, and `/api/health/` passed. |
 | P2 Auth | PASS | Committed at `67804d1`. `accounts` app, session/CSRF config, `/api/auth/*`, `permissions.py`, 23 tests, real HTTP proxy/cookie/CSRF flow, and frontend lint/build passed. |
 | P3 Ticket API and stats | PASS | `tickets` serializers, `/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/status/`, `/api/stats/`, 32 tests, full HTTP lifecycle via Vite proxy, and frontend lint/build passed on 2026-12-13. |
-| P4 React shell and auth | NOT_STARTED | — |
+| P4 React shell and auth | IMPLEMENTED; VERIFICATION_BLOCKED | Frontend lint and build pass. Django/browser verification unavailable; details below. |
 | P5 Ticket workflow | NOT_STARTED | — |
 | P6 UX | NOT_STARTED | — |
 | P7 Regression | NOT_STARTED | — |
@@ -34,12 +34,8 @@
   - Start command: `cd frontend; npm run dev`
 
 ## Latest changes
-- Extended `backend/accounts/permissions.py` with `IsActiveAuthenticated`, `IsOwnerOfOpenTicket`, and `IsTechnicianObjectPermission` (ensuring `get_object()` scopes visibility to `404` before object-level `403` runs on `/status/`).
-- Created `backend/tickets/serializers.py` with separate read/write serializers (`CategorySerializer`, `TicketAuthorSerializer`, `TicketCategorySummarySerializer`, `TicketReadSerializer`, `TicketWriteSerializer`, `TicketStatusUpdateSerializer`), explicit input allowlists (`TICKET_WRITE_ALLOWED_FIELDS`, `TICKET_STATUS_ALLOWED_FIELDS`), strict raw type checking, trimming/blank enforcement, `full_clean()` before save, and transition validation.
-- Implemented `CategoryListView`, `TicketViewSet` (`GET`, `POST`, `PATCH`, `DELETE`, `PATCH .../status/`, `PUT` disabled, `select_related('author', 'category')`, validated `search`/`status`/`priority`/`category` filters, optimistic compare-and-set atomic `UPDATE` for status transitions, `@never_cache`), and `stats_view` (`GET /api/stats/` using ORM `Count(..., filter=Q(...))`) in `backend/tickets/views.py`.
-- Wired `/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/`, `/api/tickets/{id}/status/`, and `/api/stats/` in `backend/tickets/urls.py` and `backend/config/urls.py`.
-- Added 9 comprehensive API/security test methods across 5 test classes in `backend/tickets/test_api.py` (total suite: 32 tests).
-- Updated `README.md` with full ticket/category/stats API contracts, examples, filter/transition rules, and React integration requirements.
+- Resumed the inherited Phase 4 implementation without replacing its design or architecture. Fixed the AuthContext session initialization call to satisfy react-hooks/set-state-in-effect by deferring async session sync to a microtask.
+- P4 code present: React Router guest/protected routes, session restoration through /api/auth/me/, CSRF-aware relative /api/ fetch client, login/register forms, logout, role-aware navigation, responsive SCSS shell, and live role-scoped /api/stats/ dashboard cards. Ticket route screens and recent-ticket list remain Phase 5 placeholders.
 
 ## Verification log
 | Date / phase | Command or manual check | Result / evidence |
@@ -58,7 +54,7 @@
 - Note: Existing local `db.sqlite3` retained intact (`Users: 4` including existing superuser + 3 demo users, `Categories: 6`, `Tickets: 12`). Pre-existing Vite dev process on port 5173 was left running undisturbed; temporary Django server was stopped cleanly.
 
 ## Next action
-Await user review and explicit approval to begin **P4 — React shell and real authentication** (design tokens, responsive layout, React Router, `AuthContext`, CSRF-aware fetch client, login/register pages, protected routes, and logout).
+Restore the missing Python 3.12 interpreter referenced by backend/.venv, then run the blocked Django checks and browser auth smoke test. Stop at Phase 4 and wait for approval before Phase 5.
 
 ## Handoff template (append/update after each phase)
 - Date / phase / agent: 2026-12-13 / P3 — Ticket API and statistics / Antigravity
@@ -67,4 +63,19 @@ Await user review and explicit approval to begin **P4 — React shell and real a
 - Commands and actual results: `manage.py check` OK, `manage.py test -v 2` 32/32 OK, `makemigrations --check --dry-run` No changes detected, `npm run lint` & `npm run build` OK, live HTTP Vite proxy ticket lifecycle OK.
 - Manual checks not performed: Browser UI integration (frontend ticket/auth UI belongs to Phase 4 and Phase 5).
 - Known issues / blockers: None for P3. Changes are uncommitted pending user review.
-- Next action (await user approval): Wait for user approval to start P4 (React shell and real authentication).
+- Next action: restore the missing Python 3.12 interpreter and finish blocked Phase 4 verification; wait for approval before Phase 5.
+
+
+## P4 verification (2026-12-13)
+| Check | Result |
+|---|---|
+| frontend: npm run lint | PASS, no ESLint errors or warnings after AuthContext fix. |
+| frontend: npm run build | PASS, Vite 8.4.2 production build (2243 modules). |
+| Django manage.py check and makemigrations --check --dry-run | BLOCKED: .venv launcher targets missing C:\Users\Alik\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\python.exe; where.exe python found no executable. |
+| Backend test suite | NOT RUN for the same unavailable interpreter. Prior P3 record reports 32 passing tests; that is not a P4 verification. |
+| Browser registration/login/session refresh/logout/role/responsive checks | NOT RUN: computer-use browser kernel failed to initialize (kernel.js missing). No browser test is claimed. |
+
+## Phase 4 handoff
+- Manual browser steps: start Django at 127.0.0.1:8000 and Vite at localhost:5173; register a new user and verify it lands on login; sign in and confirm reporter role/dashboard stats; refresh and confirm the protected dashboard remains; sign out and confirm /dashboard redirects to /login; verify invalid credentials and duplicate registration display errors; sign in as seeded tech1 and confirm technician label and all-campus stats; inspect layouts at 390px and desktop width.
+- Backend commands after restoring Python 3.12.10: from backend, run ..\.venv\Scripts\python.exe manage.py check, ..\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run, and ..\.venv\Scripts\python.exe manage.py test.
+- Next action: restore the missing interpreter and perform the blocked checks; do not begin Phase 5 until approved.

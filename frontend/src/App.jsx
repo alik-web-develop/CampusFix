@@ -1,101 +1,75 @@
-import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
-function App() {
-  const [state, setState] = useState({
-    status: 'loading',
-    detail: 'Checking backend connection...',
-  })
-  const [attempt, setAttempt] = useState(0)
+import { GuestRoute } from './components/GuestRoute'
+import { ProtectedRoute } from './components/ProtectedRoute'
+import { AuthProvider } from './context/AuthContext'
+import { AppLayout } from './layouts/AppLayout'
+import { AuthLayout } from './layouts/AuthLayout'
+import { DashboardPage } from './pages/DashboardPage'
+import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { RegisterPage } from './pages/RegisterPage'
+import { TicketPlaceholderPage } from './pages/TicketPlaceholderPage'
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchHealth() {
-      try {
-        const response = await fetch('/api/health/', {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        })
-
-        const contentType = response.headers.get('content-type') || ''
-        if (!contentType.includes('application/json')) {
-          throw new Error(`Unexpected response format (HTTP ${response.status})`)
-        }
-
-        const data = await response.json()
-
-        if (!response.ok) {
-          throw new Error(data?.detail || `Backend returned HTTP ${response.status}`)
-        }
-
-        if (data?.status !== 'ok') {
-          throw new Error('Unexpected health payload from backend')
-        }
-
-        setState({
-          status: 'connected',
-          detail: `API responded with status "${data.status}".`,
-        })
-      } catch (error) {
-        if (error.name === 'AbortError') {
-          return
-        }
-        setState({
-          status: 'error',
-          detail: error.message || 'Unable to reach backend API.',
-        })
-      }
-    }
-
-    fetchHealth()
-    return () => controller.abort()
-  }, [attempt])
-
-  function handleRecheck() {
-    setState({
-      status: 'loading',
-      detail: 'Checking backend connection...',
-    })
-    setAttempt((prev) => prev + 1)
-  }
-
-  const statusLabel = {
-    loading: 'Checking...',
-    connected: 'Connected',
-    error: 'Connection error',
-  }[state.status]
-
+export default function App() {
   return (
-    <main className="health-page">
-      <section className="health-card" aria-labelledby="campusfix-title">
-        <p className="health-eyebrow">CampusFix · Phase 0</p>
-        <h1 id="campusfix-title" className="health-title">
-          System Health Check
-        </h1>
-        <p className="health-subtitle">
-          Verifying live frontend-to-backend connectivity via <code>/api/health/</code>.
-        </p>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
-        <div className="status-panel" role="status" aria-live="polite">
-          <div className="status-row">
-            <span className={`status-dot ${state.status}`} aria-hidden="true" />
-            <span>{statusLabel}</span>
-          </div>
-          <p className="status-detail">{state.detail}</p>
-        </div>
+          <Route element={<GuestRoute />}>
+            <Route element={<AuthLayout />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Route>
+          </Route>
 
-        <button
-          type="button"
-          className="retry-button"
-          onClick={handleRecheck}
-          disabled={state.status === 'loading'}
-        >
-          Recheck connection
-        </button>
-      </section>
-    </main>
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AppLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route
+                path="/tickets"
+                element={
+                  <TicketPlaceholderPage
+                    title="Tickets"
+                    description="The tickets list, server-side search, and status/priority filters will be implemented here in Phase 5."
+                  />
+                }
+              />
+              <Route
+                path="/tickets/new"
+                element={
+                  <TicketPlaceholderPage
+                    title="Create Ticket"
+                    description="The ticket creation form connected to POST /api/tickets/ and GET /api/categories/ will be implemented here in Phase 5."
+                  />
+                }
+              />
+              <Route
+                path="/tickets/:id"
+                element={
+                  <TicketPlaceholderPage
+                    title="Ticket"
+                    description="Ticket details, deletion, and technician status/priority transitions will be implemented here in Phase 5."
+                  />
+                }
+              />
+              <Route
+                path="/tickets/:id/edit"
+                element={
+                  <TicketPlaceholderPage
+                    title="Edit Ticket"
+                    description="The shared edit form for OPEN tickets will be implemented here in Phase 5."
+                  />
+                }
+              />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
-
-export default App
