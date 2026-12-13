@@ -9,7 +9,9 @@ import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { RegisterPage } from './pages/RegisterPage'
-import { TicketPlaceholderPage } from './pages/TicketPlaceholderPage'
+import { TicketDetailsPage } from './pages/TicketDetailsPage'
+import { TicketFormPage } from './pages/TicketFormPage'
+import { TicketsPage } from './pages/TicketsPage'
 
 export default function App() {
   return (
@@ -28,42 +30,10 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route
-                path="/tickets"
-                element={
-                  <TicketPlaceholderPage
-                    title="Tickets"
-                    description="The tickets list, server-side search, and status/priority filters will be implemented here in Phase 5."
-                  />
-                }
-              />
-              <Route
-                path="/tickets/new"
-                element={
-                  <TicketPlaceholderPage
-                    title="Create Ticket"
-                    description="The ticket creation form connected to POST /api/tickets/ and GET /api/categories/ will be implemented here in Phase 5."
-                  />
-                }
-              />
-              <Route
-                path="/tickets/:id"
-                element={
-                  <TicketPlaceholderPage
-                    title="Ticket"
-                    description="Ticket details, deletion, and technician status/priority transitions will be implemented here in Phase 5."
-                  />
-                }
-              />
-              <Route
-                path="/tickets/:id/edit"
-                element={
-                  <TicketPlaceholderPage
-                    title="Edit Ticket"
-                    description="The shared edit form for OPEN tickets will be implemented here in Phase 5."
-                  />
-                }
-              />
+              <Route path="/tickets" element={<TicketsPage />} />
+              <Route path="/tickets/new" element={<TicketFormPage />} />
+              <Route path="/tickets/:id" element={<TicketDetailsPage />} />
+              <Route path="/tickets/:id/edit" element={<TicketFormPage />} />
             </Route>
           </Route>
 

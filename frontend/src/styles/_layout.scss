@@ -518,6 +518,38 @@
   }
 }
 
+.section-card__header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.ticket-scope {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+
+  button {
+    min-height: 28px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+  }
+}
+
 .placeholder-box {
   padding: var(--space-8) var(--space-5);
   border: 1px dashed var(--border-subtle);

@@ -1,10 +1,10 @@
 # CampusFix — Project state
 
 ## Current status
-- Phase: P4 — React shell and real authentication
-- Status: IMPLEMENTED; verification partially blocked
-- Last verified: 2026-12-13. Frontend lint and production build pass; Django checks and live browser auth verification could not run in this environment.
-- Workspace: C:\Users\Alik\Desktop\ExamProject (last committed checkpoint cc59262; inherited P4 changes remain uncommitted).
+- Phase: P5 — Vertical ticket workflow
+- Status: IMPLEMENTED_PENDING_REVIEW; backend/browser verification blocked
+- Last verified: 2026-12-14. Frontend lint and production build pass; Django checks and live browser ticket lifecycle could not run in this environment.
+- Workspace: C:\Users\Alik\Desktop\ExamProject (last confirmed committed checkpoint cc59262; P4/P5 work remains uncommitted).
 - Planned budget: 600 minutes.
 
 ## Phase tracker
@@ -15,11 +15,37 @@
 | P2 Auth | PASS | Committed at `67804d1`. `accounts` app, session/CSRF config, `/api/auth/*`, `permissions.py`, 23 tests, real HTTP proxy/cookie/CSRF flow, and frontend lint/build passed. |
 | P3 Ticket API and stats | PASS | `tickets` serializers, `/api/categories/`, `/api/tickets/`, `/api/tickets/{id}/status/`, `/api/stats/`, 32 tests, full HTTP lifecycle via Vite proxy, and frontend lint/build passed on 2026-12-13. |
 | P4 React shell and auth | IMPLEMENTED; VERIFICATION_BLOCKED | Frontend lint and build pass. Django/browser verification unavailable; details below. |
-| P5 Ticket workflow | NOT_STARTED | — |
+| P5 Ticket workflow | IMPLEMENTED; VERIFICATION_BLOCKED | Frontend lint/build pass. Django runtime and interactive browser verification unavailable; see P5 log below. |
 | P6 UX | NOT_STARTED | — |
 | P7 Regression | NOT_STARTED | — |
 | P8 Documentation | NOT_STARTED | — |
 | P9 Reserve | NOT_STARTED | — |
+
+## Phase tracker v2 (2026-12-14)
+| Phase | Status | Evidence / mapping |
+|---|---|---|
+| P0 Bootstrap | PASS | Retained from v1. |
+| P1 Data and admin | PASS | Retained from v1. |
+| P2 Auth | PASS | Retained from v1. |
+| P3 Ticket API and stats | PASS | Retained from v1. |
+| P4 React shell and auth | IMPLEMENTED_PENDING_REVIEW | Frontend checks pass; real browser/backend verification remains outstanding. |
+| P5 Vertical ticket workflow | IMPLEMENTED_PENDING_REVIEW | Frontend lint/build pass; backend tests and browser lifecycle remain blocked. |
+| P6 Evidence and attachments | NOT_STARTED | New v2 phase; do not begin without approval. |
+| P7 Collaboration, assignment, activity | NOT_STARTED | New v2 phase. |
+| P8 Premium UX, Kanban, analytics | NOT_STARTED | Maps to v1 P6 UX; no P8 work started. |
+| P9 Profile and avatars | NOT_STARTED | New v2 phase. |
+| P10 Google login | NOT_STARTED | New v2 phase. |
+| P11 In-app and Telegram notifications | NOT_STARTED | New v2 phase. |
+| P12 Telegram login | NOT_STARTED | New v2 phase. |
+| P13 Security, tests, documentation | NOT_STARTED | Maps to v1 P7 regression and P8 documentation; P5 blockers are recorded locally for follow-up. |
+| P14 Reserve/final demo | NOT_STARTED | Maps to v1 P9 reserve. |
+
+### v1 to v2 phase mapping
+- v1 P0–P5 map directly to v2 P0–P5.
+- v1 P6 UX maps to v2 P8 Premium UX, Kanban, analytics.
+- v1 P7 regression and P8 documentation map to v2 P13 Security, tests, documentation.
+- v1 P9 reserve maps to v2 P14 Reserve/final demo.
+- v2 P6, P7, P9–P12 are added phases and remain untouched.
 
 ## Environment and commands
 - OS: Windows
@@ -35,7 +61,8 @@
 
 ## Latest changes
 - Resumed the inherited Phase 4 implementation without replacing its design or architecture. Fixed the AuthContext session initialization call to satisfy react-hooks/set-state-in-effect by deferring async session sync to a microtask.
-- P4 code present: React Router guest/protected routes, session restoration through /api/auth/me/, CSRF-aware relative /api/ fetch client, login/register forms, logout, role-aware navigation, responsive SCSS shell, and live role-scoped /api/stats/ dashboard cards. Ticket route screens and recent-ticket list remain Phase 5 placeholders.
+- P4 code present: React Router guest/protected routes, session restoration through /api/auth/me/, CSRF-aware relative /api/ fetch client, login/register forms, logout, role-aware navigation, responsive SCSS shell, and live role-scoped /api/stats/ cards.
+- P5 adds ticket/category API wrappers, role-scoped filtered lists, technician All tickets/My tickets scopes, reusable create/edit form, detail/actions view, deletion confirmation, sequential technician transitions and live dashboard recent-ticket rows. Successful mutations refresh stats and recent tickets on re-entry. Backend PATCH/DELETE now use conditional current-OPEN writes to prevent a stale owner action racing a technician transition; two regression tests were added but could not run here.
 
 ## Verification log
 | Date / phase | Command or manual check | Result / evidence |
@@ -54,7 +81,7 @@
 - Note: Existing local `db.sqlite3` retained intact (`Users: 4` including existing superuser + 3 demo users, `Categories: 6`, `Tickets: 12`). Pre-existing Vite dev process on port 5173 was left running undisturbed; temporary Django server was stopped cleanly.
 
 ## Next action
-Restore the missing Python 3.12 interpreter referenced by backend/.venv, then run the blocked Django checks and browser auth smoke test. Stop at Phase 4 and wait for approval before Phase 5.
+Run the blocked Django checks and browser ticket lifecycle using the existing Python 3.12.10 environment in the user's VS Code terminal. Stop at Phase 5 and wait for approval before Phase 6.
 
 ## Handoff template (append/update after each phase)
 - Date / phase / agent: 2026-12-13 / P3 — Ticket API and statistics / Antigravity
@@ -63,7 +90,7 @@ Restore the missing Python 3.12 interpreter referenced by backend/.venv, then ru
 - Commands and actual results: `manage.py check` OK, `manage.py test -v 2` 32/32 OK, `makemigrations --check --dry-run` No changes detected, `npm run lint` & `npm run build` OK, live HTTP Vite proxy ticket lifecycle OK.
 - Manual checks not performed: Browser UI integration (frontend ticket/auth UI belongs to Phase 4 and Phase 5).
 - Known issues / blockers: None for P3. Changes are uncommitted pending user review.
-- Next action: restore the missing Python 3.12 interpreter and finish blocked Phase 4 verification; wait for approval before Phase 5.
+- Next action: P4 browser verification was outstanding when the user explicitly authorized P5; complete the P5 checks below before proceeding to Phase 6.
 
 
 ## P4 verification (2026-12-13)
@@ -78,4 +105,17 @@ Restore the missing Python 3.12 interpreter referenced by backend/.venv, then ru
 ## Phase 4 handoff
 - Manual browser steps: start Django at 127.0.0.1:8000 and Vite at localhost:5173; register a new user and verify it lands on login; sign in and confirm reporter role/dashboard stats; refresh and confirm the protected dashboard remains; sign out and confirm /dashboard redirects to /login; verify invalid credentials and duplicate registration display errors; sign in as seeded tech1 and confirm technician label and all-campus stats; inspect layouts at 390px and desktop width.
 - Backend commands after restoring Python 3.12.10: from backend, run ..\.venv\Scripts\python.exe manage.py check, ..\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run, and ..\.venv\Scripts\python.exe manage.py test.
-- Next action: restore the missing interpreter and perform the blocked checks; do not begin Phase 5 until approved.
+- Handoff note: P4 backend/browser checks remained blocked here; the user subsequently explicitly authorized Phase 5 while preserving that limitation.
+
+## P5 verification (2026-12-14)
+| Check | Result |
+|---|---|
+| `frontend`: `npm run lint` | PASS, ESLint completed without errors or warnings. |
+| `frontend`: `npm run build` | PASS, Vite 8.4.2 production build (2248 modules). |
+| Django `manage.py check`, migration check, existing + new tests | BLOCKED / NOT RUN: `.venv` targets `C:\Users\Alik\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\python.exe`, which this process cannot access. No interpreter/environment changes were made. |
+| Browser end-to-end lifecycle | NOT RUN: CUA connection expired before a browser session could be opened; no live ticket/session/CSRF flow is claimed. |
+
+## Phase 5 handoff
+- Files: frontend `src/api/tickets.js`, `src/components/TicketTable.jsx`, `src/pages/{TicketsPage,TicketFormPage,TicketDetailsPage,DashboardPage}.jsx`, `src/utils/ticketPresentation.js`, routes/styles; backend `tickets/views.py` plus two stale-write regression cases in `tickets/test_api.py`; README and PROJECT_STATE.
+- README contains exact backend commands and manual reporter/technician lifecycle checks. Run them from the existing working VS Code Python terminal; do not recreate `.venv`.
+- Next action: complete blocked backend/browser verification and stop; do not begin Phase 6 before approval.

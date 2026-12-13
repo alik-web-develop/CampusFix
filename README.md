@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 4 (React shell and real authentication): React application shell with session-based auth, CSRF-protected login/registration/logout, protected routes, responsive role-aware navigation, and live role-scoped dashboard statistics. Ticket workflow screens remain planned for Phase 5.
+Phase 5 (Fullstack integration): React ticket list, search and filters, create/edit/detail flows, technician status and priority actions, role-scoped dashboard statistics, and recent ticket table using the Django API.
 
 ## Prerequisites (Windows)
 
@@ -176,23 +176,29 @@ npm run dev
 
 Open `http://localhost:5173/` (or `http://127.0.0.1:5173/`) in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` with `changeOrigin: false`, and Django configures `CSRF_TRUSTED_ORIGINS` for both `http://localhost:5173` and `http://127.0.0.1:5173`.
 
-## Phase 4 Verification and Manual Smoke Check
+## Phase 5 Verification and Manual Smoke Check
 
-Automated frontend checks on 2026-12-13:
-- npm run lint — passed with no errors or warnings.
-- npm run build — passed with Vite 8.4.2.
+Frontend checks on 2026-12-14: `npm run lint` passed with no errors or warnings; `npm run build` passed with Vite 8.4.2. Django checks and the existing backend suite could not run because this shell cannot launch the Python executable referenced by `backend/.venv/pyvenv.cfg`. Two regression tests were added for owner PATCH/DELETE racing a technician status change, but they were not executed. Python itself and the environment were not reinstalled or recreated. Browser verification was attempted but the computer-use connection expired before a browser session could be opened.
 
-The Django checks and backend test suite were not run because the checked-in virtual environment points to a missing Python executable. Browser verification was also unavailable because the computer-use browser tool failed to initialize. Do not treat the earlier Phase 3 backend test result as a Phase 4 verification.
+After opening a terminal where the existing Python 3.12.10 environment works, run the backend checks from `backend`:
 
-After restoring the Python 3.12 interpreter, start Django (127.0.0.1:8000) and Vite (localhost:5173), then verify:
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test
+```
 
-1. Register a new account; confirm registration creates a reporter and returns to the sign-in page.
-2. Sign in; confirm the dashboard shows reporter role and live /api/stats/ values.
-3. Refresh the dashboard; confirm the session remains and the protected route stays open.
-4. Sign out; visit /dashboard directly and confirm it redirects to /login.
-5. Try invalid credentials and a duplicate username; confirm errors are visible.
-6. Sign in as seeded tech1; confirm technician role and campus-wide statistics.
-7. Check the layout at 390px and desktop width.
+With Django at `127.0.0.1:8000` and Vite at `localhost:5173`, manually verify the full flow:
+
+1. Sign in as a reporter, refresh the page, and confirm the session is restored. In DevTools Network, confirm unsafe app requests carry `X-CSRFToken`.
+2. As that reporter, create a ticket with a real category; confirm it appears in My Tickets and Recent Tickets. Submit an empty form and verify field errors appear; double-click Create and confirm only one ticket is saved.
+3. Search by title/location and apply status, priority, and category filters; clear filters and confirm the list returns.
+4. Open the ticket, edit it while OPEN, then delete a separate OPEN test ticket: cancel once, then confirm deletion.
+5. Sign in as `tech1`; confirm all tickets are visible and use My Tickets / All Tickets scopes.
+6. Raise priority, move OPEN to IN_PROGRESS, then IN_PROGRESS to RESOLVED. Confirm backward/skipped transitions are unavailable and resolved controls are read-only.
+7. Sign in as a different reporter and confirm the original reporter's ticket is hidden and direct access returns not found.
+8. In DevTools Console, send `fetch('/api/tickets/', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: '{}'})` without `X-CSRFToken`; confirm HTTP 403. Reconnect after a temporary backend stop and verify retry/error UI.
+9. Confirm dashboard counts and recent tickets refresh after changes and remain after reload; inspect mobile width around 390px and desktop width.
 ## Verification Commands (Windows PowerShell)
 
 ### Backend
