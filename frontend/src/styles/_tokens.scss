@@ -1,60 +1,152 @@
-:root {
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Warm Editorial / Soft Ambient palette */
+  --background: #F6F1EA;
+  --sidebar-background: #EDE5D9;
+  --surface: #FFFDF9;
+  --surface-elevated: #FFFFFF;
+  --surface-muted: #F0EAE2;
+  --border: #E8DED1;
+  --control-border: #8D7D6D;
+  --text-primary: #2E2923;
+  --text-secondary: #695E52;
+  --text-muted: #6F6458;
+  --accent-text: #994E2F;
+  --accent-soft: #F3E1D4;
+
+  --semantic-success: #28664A;
+  --semantic-success-bg: #E1EEE5;
+  --semantic-success-border: #28664A;
+  --semantic-warning: #795613;
+  --semantic-warning-bg: #F4E8C9;
+  --semantic-warning-border: #795613;
+  --semantic-error: #963F36;
+  --semantic-error-bg: #F5E3DF;
+  --semantic-error-border: #963F36;
+  --semantic-info: #554F32;
+  --semantic-info-bg: #EEEBDC;
+  --semantic-info-border: #554F32;
+  --status-open: var(--semantic-warning);
+  --status-open-bg: var(--semantic-warning-bg);
+  --status-progress: #625D38;
+  --status-progress-bg: #EEEBDC;
+  --status-resolved: var(--semantic-success);
+  --status-resolved-bg: var(--semantic-success-bg);
+  --priority-high: var(--semantic-error);
+  --priority-medium: var(--semantic-warning);
+  --priority-low: var(--semantic-success);
+
+  /* Compatibility aliases used by the current SCSS architecture */
+  --bg-app: var(--background);
+  --bg-sidebar: var(--sidebar-background);
+  --bg-surface: var(--surface);
+  --bg-elevated: var(--surface-elevated);
+  --border-subtle: var(--border);
+  --border-strong: var(--control-border);
+  --accent-primary: #C96E4B;
+  --accent-primary-hover: var(--accent-text);
+  --accent-primary-muted: var(--accent-soft);
+  --color-success: var(--semantic-success);
+  --color-success-bg: var(--semantic-success-bg);
+  --color-warning: var(--semantic-warning);
+  --color-warning-bg: var(--semantic-warning-bg);
+  --color-danger: var(--semantic-error);
+  --color-danger-bg: var(--semantic-error-bg);
+
+  --on-brand: #181513;
+  --brand: #C96E4B;
+  --brand-hover: #D9815C;
+  --peach: #E8B89C;
+  --olive: #9A9465;
+  --sand: #D8C5B1;
+  --mist: #EFE7DD;
+}
+
+:root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Core surfaces */
-  --bg-app: #101215;
-  --bg-sidebar: #14171B;
-  --bg-surface: #191D22;
-  --bg-elevated: #20252B;
-  --border-subtle: #2B3138;
-  --border-strong: #3A434D;
+  --background: #181513;
+  --sidebar-background: #201B17;
+  --surface: #26211D;
+  --surface-elevated: #2D2722;
+  --surface-muted: #211D19;
+  --border: #3A332D;
+  --control-border: #A79A8C;
+  --text-primary: #F4EEE7;
+  --text-secondary: #B7ACA0;
+  --text-muted: #A79A8C;
+  --accent-text: #E8B89C;
+  --accent-soft: #3B2A22;
 
-  /* Brand & interactive */
-  --accent-primary: #7189AA;
-  --accent-primary-hover: #91A8C7;
-  --accent-primary-muted: rgba(113, 137, 170, 0.14);
+  --semantic-success: #A6D2B4;
+  --semantic-success-bg: #26372D;
+  --semantic-success-border: #A6D2B4;
+  --semantic-warning: #E6C476;
+  --semantic-warning-bg: #3A3020;
+  --semantic-warning-border: #E6C476;
+  --semantic-error: #F1AAA2;
+  --semantic-error-bg: #422923;
+  --semantic-error-border: #F1AAA2;
+  --semantic-info: #D4CFA6;
+  --semantic-info-bg: #343125;
+  --semantic-info-border: #D4CFA6;
+  --status-open: var(--semantic-warning);
+  --status-open-bg: var(--semantic-warning-bg);
+  --status-progress: #C9C39A;
+  --status-progress-bg: #343125;
+  --status-resolved: var(--semantic-success);
+  --status-resolved-bg: var(--semantic-success-bg);
+  --priority-high: var(--semantic-error);
+  --priority-medium: var(--semantic-warning);
+  --priority-low: var(--semantic-success);
 
-  /* Typography */
-  --text-primary: #EEF1F4;
-  --text-secondary: #A4ADB7;
-  --text-muted: #78838F;
+  --bg-app: var(--background);
+  --bg-sidebar: var(--sidebar-background);
+  --bg-surface: var(--surface);
+  --bg-elevated: var(--surface-elevated);
+  --border-subtle: var(--border);
+  --border-strong: var(--control-border);
+  --accent-primary: #C96E4B;
+  --accent-primary-hover: var(--accent-text);
+  --accent-primary-muted: var(--accent-soft);
+  --color-success: var(--semantic-success);
+  --color-success-bg: var(--semantic-success-bg);
+  --color-warning: var(--semantic-warning);
+  --color-warning-bg: var(--semantic-warning-bg);
+  --color-danger: var(--semantic-error);
+  --color-danger-bg: var(--semantic-error-bg);
 
-  /* Semantic */
-  --color-success: #34D399;
-  --color-success-bg: rgba(52, 211, 153, 0.12);
-  --color-warning: #FBBF24;
-  --color-warning-bg: rgba(251, 191, 36, 0.12);
-  --color-danger: #F87171;
-  --color-danger-bg: rgba(248, 113, 113, 0.12);
+  --on-brand: #181513;
+  --brand: #C96E4B;
+  --brand-hover: #D9815C;
+  --peach: #E8B89C;
+  --olive: #9A9465;
+  --sand: #D8C5B1;
+  --mist: #EFE7DD;
+}
 
-  /* Font stack */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+:root {
+  --font-sans: Inter, Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     Oxygen, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  /* Spacing scale (4px / 8px) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
+  --space-5: 24px;
   --space-6: 24px;
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
-
-  /* Radii (6-10px) */
   --radius-sm: 7px;
   --radius-md: 10px;
   --radius-lg: 12px;
-
-  /* Layout */
   --sidebar-width: 256px;
   --header-height: 60px;
-  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.2);
-
-  /* Motion */
-  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-panel: 0 1px 2px rgb(46 41 35 / 8%);
+  --transition-fast: 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 $bp-tablet: 1024px;

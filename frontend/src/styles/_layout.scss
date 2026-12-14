@@ -248,7 +248,7 @@
     }
 
     &--active {
-      background-color: rgba(255, 255, 255, 0.055);
+      background-color: var(--accent-soft);
       color: var(--text-primary);
       box-shadow: inset 2px 0 0 var(--accent-primary-hover);
     }
@@ -321,7 +321,7 @@
   height: var(--header-height);
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border-subtle);
-  background-color: rgba(16, 18, 21, 0.94);
+  background-color: color-mix(in srgb, var(--background) 94%, transparent);
   backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
@@ -537,9 +537,9 @@
 .dashboard-chart-card { min-width: 0; }
 .status-chart { display: flex; width: 100%; height: 11px; overflow: hidden; margin: 8px 0 18px; border-radius: 99px; background: var(--bg-elevated); }
 .status-chart__segment { min-width: 2px; transition: width 180ms ease; }
-.status-chart__segment--open, .chart-legend__swatch--open { background: #C49B5D; }
-.status-chart__segment--progress, .chart-legend__swatch--progress { background: #8299B8; }
-.status-chart__segment--resolved, .chart-legend__swatch--resolved { background: #689783; }
+.status-chart__segment--open, .chart-legend__swatch--open { background: var(--status-open); }
+.status-chart__segment--progress, .chart-legend__swatch--progress { background: var(--status-progress); }
+.status-chart__segment--resolved, .chart-legend__swatch--resolved { background: var(--status-resolved); }
 .chart-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .chart-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 7px; color: var(--text-secondary); font-size: .75rem; }
 .chart-legend strong, .category-chart__label strong { color: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: 550; }
@@ -549,7 +549,7 @@
 .category-chart__label { display: flex; justify-content: space-between; gap: 10px; color: var(--text-secondary); font-size: .76rem; }
 .category-chart__label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .category-chart__track { display: block; height: 5px; overflow: hidden; border-radius: 20px; background: var(--bg-elevated); }
-.category-chart__track span { display: block; height: 100%; border-radius: inherit; background: #8299B8; }
+.category-chart__track span { display: block; height: 100%; border-radius: inherit; background: var(--accent-primary); }
 .dashboard-workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, .8fr); align-items: start; gap: 14px; }
 .dashboard-recent, .dashboard-rail { min-width: 0; }
 .dashboard-rail { display: grid; gap: 14px; }

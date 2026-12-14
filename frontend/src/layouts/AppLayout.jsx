@@ -15,6 +15,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { StatusDot } from '../components/ui/StatusDot'
 import { useAuth } from '../hooks/useAuth'
+import { useTheme } from '../hooks/useTheme'
 
 function getPageTitle(pathname, isTechnician) {
   if (pathname === '/dashboard') {
@@ -37,6 +38,7 @@ function getPageTitle(pathname, isTechnician) {
 
 export function AppLayout() {
   const { user, logout } = useAuth()
+  const { mode, setMode } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -207,6 +209,18 @@ export function AppLayout() {
           </div>
 
           <div className="app-header__right">
+            <label className="theme-selector">
+              <span className="visually-hidden">Appearance</span>
+              <select
+                aria-label="Appearance"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="system">System</option>
+              </select>
+            </label>
             <span className="app-header__username">{user?.username}</span>
             <StatusDot variant={isTechnician ? 'primary' : 'success'}>
               {roleLabel}

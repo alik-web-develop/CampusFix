@@ -1,9 +1,10 @@
-import { AlertCircle, CheckCircle2, Info } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Info, TriangleAlert } from 'lucide-react'
 
 const ICONS = {
   error: AlertCircle,
   success: CheckCircle2,
   info: Info,
+  warning: TriangleAlert,
 }
 
 export function Alert({ variant = 'error', children }) {

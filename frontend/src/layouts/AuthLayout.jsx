@@ -27,7 +27,7 @@ export function AuthLayout() {
 
           <div className="auth-preview__steps">
             <div className="auth-preview__step">
-              <ClipboardList size={18} color="#FBBF24" aria-hidden="true" />
+              <ClipboardList size={18} color="var(--semantic-warning)" aria-hidden="true" />
               <div className="auth-preview__step-body">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span className="auth-preview__step-title">1. Report submitted</span>
@@ -40,7 +40,7 @@ export function AuthLayout() {
             </div>
 
             <div className="auth-preview__step">
-              <Wrench size={18} color="#818CF8" aria-hidden="true" />
+              <Wrench size={18} color="var(--semantic-info)" aria-hidden="true" />
               <div className="auth-preview__step-body">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span className="auth-preview__step-title">2. Technician triage</span>
@@ -53,7 +53,7 @@ export function AuthLayout() {
             </div>
 
             <div className="auth-preview__step">
-              <CheckCircle2 size={18} color="#34D399" aria-hidden="true" />
+              <CheckCircle2 size={18} color="var(--semantic-success)" aria-hidden="true" />
               <div className="auth-preview__step-body">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span className="auth-preview__step-title">3. Verified fix</span>
