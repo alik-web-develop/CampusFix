@@ -40,6 +40,7 @@ class TicketCategorySummarySerializer(serializers.ModelSerializer):
 
 class TicketReadSerializer(serializers.ModelSerializer):
     author = TicketAuthorSerializer(read_only=True)
+    assignee = TicketAuthorSerializer(read_only=True, allow_null=True)
     category = TicketCategorySummarySerializer(read_only=True)
 
     class Meta:
@@ -47,6 +48,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
         fields = (
             'id',
             'author',
+            'assignee',
             'category',
             'title',
             'description',
@@ -55,6 +57,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
             'priority',
             'created_at',
             'updated_at',
+            'resolved_at',
         )
         read_only_fields = fields
 
@@ -112,6 +115,7 @@ class TicketWriteSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         ticket = Ticket(
             author=validated_data['author'],
+            submission_key=validated_data.get('submission_key'),
             category=validated_data['category'],
             title=validated_data['title'],
             description=validated_data['description'],

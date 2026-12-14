@@ -80,6 +80,13 @@ class Ticket(models.Model):
         on_delete=models.CASCADE,
         related_name='tickets',
     )
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='assigned_tickets',
+        null=True,
+        blank=True,
+    )
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
@@ -104,10 +111,16 @@ class Ticket(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    submission_key = models.UUIDField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']
         constraints = [
+            models.UniqueConstraint(
+                fields=('author', 'submission_key'),
+                name='ticket_unique_author_submission_key',
+            ),
             models.CheckConstraint(
                 condition=models.Q(status__in=TicketStatus.values),
                 name='ticket_valid_status',
@@ -159,6 +172,51 @@ class Attachment(models.Model):
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.REPORT)
     created_at = models.DateTimeField(auto_now_add=True)
     size = models.PositiveIntegerField()
+    upload_key = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=('ticket', 'upload_key'),
+                name='attachment_unique_ticket_upload_key',
+            ),
+        ]
+
+
+class Comment(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='comments')
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ticket_comments')
+    body = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+
+class TicketActivity(models.Model):
+    class Event(models.TextChoices):
+        TICKET_CREATED = 'TICKET_CREATED', 'Ticket created'
+        CONTENT_UPDATED = 'CONTENT_UPDATED', 'Content updated'
+        STATUS_CHANGED = 'STATUS_CHANGED', 'Status changed'
+        PRIORITY_CHANGED = 'PRIORITY_CHANGED', 'Priority changed'
+        ASSIGNED = 'ASSIGNED', 'Technician assigned'
+        UNASSIGNED = 'UNASSIGNED', 'Technician unassigned'
+        COMMENT_ADDED = 'COMMENT_ADDED', 'Comment added'
+        ATTACHMENT_ADDED = 'ATTACHMENT_ADDED', 'Attachment added'
+        ATTACHMENT_REMOVED = 'ATTACHMENT_REMOVED', 'Attachment removed'
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='activity')
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='ticket_activities',
+        null=True,
+        blank=True,
+    )
+    event_type = models.CharField(max_length=24, choices=Event.choices)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['created_at', 'id']

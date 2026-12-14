@@ -1,4 +1,8 @@
-from django.db import transaction
+import uuid
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.utils import timezone
@@ -6,7 +10,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from accounts.permissions import (
@@ -14,14 +18,25 @@ from accounts.permissions import (
     IsOwnerOfOpenTicket,
     IsTechnicianObjectPermission,
     get_visible_tickets_queryset,
+    is_technician,
 )
-from tickets.models import Category, Ticket
+from tickets.activity_services import lock_ticket_for_write, record_ticket_activity
+from tickets.collaboration_serializers import TicketAssignmentSerializer, TechnicianSerializer
+from tickets.models import Category, Ticket, TicketActivity
 from tickets.serializers import (
     CategorySerializer,
     TicketReadSerializer,
     TicketStatusUpdateSerializer,
     TicketWriteSerializer,
 )
+
+User = get_user_model()
+
+
+class IdempotencyConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = 'This request key was already used with different ticket details.'
+    default_code = 'idempotency_conflict'
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -68,7 +83,7 @@ class TicketViewSet(
         return TicketReadSerializer
 
     def get_queryset(self):
-        base_qs = Ticket.objects.select_related('author', 'category').order_by(
+        base_qs = Ticket.objects.select_related('author', 'assignee', 'category').order_by(
             '-created_at',
             '-id',
         )
@@ -85,6 +100,7 @@ class TicketViewSet(
         status_param = params.get('status', '').strip()
         priority_param = params.get('priority', '').strip()
         category_param = params.get('category', '').strip()
+        assigned_param = params.get('assigned', '').strip()
 
         errors = {}
         if status_param and status_param not in Ticket.Status.values:
@@ -104,8 +120,16 @@ class TicketViewSet(
             else:
                 category_id = int(category_param)
 
+        if assigned_param and assigned_param != 'me':
+            errors['assigned'] = ['Allowed value: me.']
+
         if errors:
             raise ValidationError(errors)
+
+        if assigned_param == 'me':
+            if not is_technician(self.request.user):
+                raise PermissionDenied('Only technicians may filter their assignments.')
+            queryset = queryset.filter(assignee_id=self.request.user.pk)
 
         if search:
             queryset = queryset.filter(
@@ -125,9 +149,59 @@ class TicketViewSet(
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ticket = serializer.save(author=request.user)
+        raw_key = request.headers.get('Idempotency-Key')
+        submission_key = None
+        if raw_key:
+            try:
+                submission_key = uuid.UUID(raw_key)
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise ValidationError({'Idempotency-Key': ['Must be a valid UUID.']}) from exc
+
+        if submission_key:
+            existing = Ticket.objects.filter(author=request.user, submission_key=submission_key).first()
+            if existing:
+                return self._idempotent_ticket_response(existing, serializer.validated_data)
+
+        try:
+            with transaction.atomic():
+                ticket = serializer.save(author=request.user, submission_key=submission_key)
+                record_ticket_activity(
+                    ticket,
+                    request.user,
+                    TicketActivity.Event.TICKET_CREATED,
+                    {'status': Ticket.Status.OPEN},
+                )
+        except DjangoValidationError as exc:
+            existing = Ticket.objects.filter(author=request.user, submission_key=submission_key).first() if submission_key else None
+            if existing:
+                return self._idempotent_ticket_response(existing, serializer.validated_data)
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            raise ValidationError(detail) from exc
+        except IntegrityError:
+            existing = Ticket.objects.filter(author=request.user, submission_key=submission_key).first() if submission_key else None
+            if existing:
+                return self._idempotent_ticket_response(existing, serializer.validated_data)
+            raise
+        except OperationalError as exc:
+            existing = Ticket.objects.filter(author=request.user, submission_key=submission_key).first() if submission_key else None
+            if existing:
+                return self._idempotent_ticket_response(existing, serializer.validated_data)
+            raise IdempotencyConflict('Ticket creation is being reconciled. Retry with the same request key.') from exc
+        ticket = Ticket.objects.select_related('author', 'assignee', 'category').get(pk=ticket.pk)
         read_data = TicketReadSerializer(ticket).data
         return Response(read_data, status=status.HTTP_201_CREATED)
+
+    def _idempotent_ticket_response(self, ticket, validated_data):
+        matches = (
+            ticket.title == validated_data['title']
+            and ticket.description == validated_data['description']
+            and ticket.location == validated_data['location']
+            and ticket.category_id == validated_data['category'].pk
+        )
+        if not matches:
+            raise IdempotencyConflict()
+        ticket = Ticket.objects.select_related('author', 'assignee', 'category').get(pk=ticket.pk)
+        return Response(TicketReadSerializer(ticket).data, status=status.HTTP_200_OK)
 
     def partial_update(self, request, *args, **kwargs):
         ticket = self.get_object()
@@ -143,6 +217,12 @@ class TicketViewSet(
         }
         serializer = self.get_serializer(instance=ticket, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        original_values = {
+            'title': ticket.title,
+            'description': ticket.description,
+            'location': ticket.location,
+            'category': ticket.category,
+        }
         update_fields = {'updated_at': timezone.now()}
         for field_name, value in serializer.validated_data.items():
             if field_name == 'category':
@@ -153,11 +233,47 @@ class TicketViewSet(
                 update_fields[field_name] = value
         ticket.full_clean()
 
-        with transaction.atomic():
-            updated_rows = Ticket.objects.filter(
-                pk=ticket.pk,
-                **expected_state,
-            ).update(**update_fields)
+        changed_fields = []
+        for field, value in serializer.validated_data.items():
+            if field == 'category':
+                if original_values['category'].pk != value.pk:
+                    changed_fields.append(field)
+            elif original_values[field] != value:
+                changed_fields.append(field)
+        changed_fields.sort()
+        details = {'changed_fields': changed_fields}
+        safe_fields = {'title', 'location'}
+        safe_before = {}
+        safe_after = {}
+        for field in changed_fields:
+            if field not in safe_fields and field != 'category':
+                continue
+            if field == 'category':
+                safe_before[field] = original_values['category'].name
+                safe_after[field] = serializer.validated_data['category'].name
+            else:
+                safe_before[field] = original_values[field]
+                safe_after[field] = serializer.validated_data[field]
+        if safe_before:
+            details.update(before=safe_before, after=safe_after)
+
+        try:
+            with transaction.atomic():
+                updated_rows = Ticket.objects.filter(
+                    pk=ticket.pk,
+                    **expected_state,
+                ).update(**update_fields)
+                if updated_rows:
+                    record_ticket_activity(
+                        ticket,
+                        request.user,
+                        TicketActivity.Event.CONTENT_UPDATED,
+                        details,
+                    )
+        except Ticket.DoesNotExist as exc:
+            raise Http404 from exc
+        except OperationalError as exc:
+            raise ValidationError({'detail': 'Ticket changed concurrently; refresh and retry.'}) from exc
 
         if updated_rows == 0:
             current_ticket = Ticket.objects.filter(pk=ticket.pk).first()
@@ -172,7 +288,7 @@ class TicketViewSet(
                 {'detail': 'Ticket changed while editing; refresh and try again.'}
             )
 
-        updated_ticket = Ticket.objects.select_related('author', 'category').get(pk=ticket.pk)
+        updated_ticket = Ticket.objects.select_related('author', 'assignee', 'category').get(pk=ticket.pk)
         read_data = TicketReadSerializer(updated_ticket).data
         return Response(read_data, status=status.HTTP_200_OK)
 
@@ -236,16 +352,26 @@ class TicketViewSet(
             )
             serializer.is_valid(raise_exception=True)
 
+            old_status = current_ticket.status
+            old_priority = current_ticket.priority
             update_fields = {'updated_at': timezone.now()}
             if 'status' in serializer.validated_data:
                 update_fields['status'] = serializer.validated_data['status']
+                if old_status != Ticket.Status.RESOLVED and serializer.validated_data['status'] == Ticket.Status.RESOLVED:
+                    update_fields['resolved_at'] = timezone.now()
             if 'priority' in serializer.validated_data:
                 update_fields['priority'] = serializer.validated_data['priority']
 
-            updated_rows = Ticket.objects.filter(
-                pk=current_ticket.pk,
-                status=current_ticket.status,
-            ).update(**update_fields)
+            try:
+                updated_rows = Ticket.objects.filter(
+                    pk=current_ticket.pk,
+                    status=current_ticket.status,
+                    priority=current_ticket.priority,
+                    assignee_id=current_ticket.assignee_id,
+                    updated_at=current_ticket.updated_at,
+                ).update(**update_fields)
+            except OperationalError as exc:
+                raise ValidationError({'detail': 'Ticket changed concurrently; refresh and retry.'}) from exc
 
             if updated_rows == 0:
                 raise ValidationError(
@@ -257,10 +383,71 @@ class TicketViewSet(
                     }
                 )
 
+            new_status = update_fields.get('status', old_status)
+            new_priority = update_fields.get('priority', old_priority)
+            if new_status != old_status:
+                record_ticket_activity(
+                    current_ticket,
+                    request.user,
+                    TicketActivity.Event.STATUS_CHANGED,
+                    {'before': old_status, 'after': new_status},
+                )
+            if new_priority != old_priority:
+                record_ticket_activity(
+                    current_ticket,
+                    request.user,
+                    TicketActivity.Event.PRIORITY_CHANGED,
+                    {'before': old_priority, 'after': new_priority},
+                )
             current_ticket.refresh_from_db()
 
         read_data = TicketReadSerializer(current_ticket).data
         return Response(read_data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['patch'], url_path='assignment')
+    def assignment(self, request, pk=None):
+        ticket = self.get_object()
+        if not is_technician(request.user):
+            raise PermissionDenied('Technician role is required to assign tickets.')
+        serializer = TicketAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assignee = serializer.validated_data['assignee']
+        try:
+            with transaction.atomic():
+                current = lock_ticket_for_write(ticket.pk)
+                if current.status == Ticket.Status.RESOLVED:
+                    raise PermissionDenied('Resolved tickets cannot be reassigned.')
+                if assignee is not None and not is_technician(assignee):
+                    raise ValidationError({'assignee_id': ['The selected user is not an active technician.']})
+                old_assignee_id = current.assignee_id
+                old_assignee_name = current.assignee.get_username() if current.assignee_id else None
+                new_assignee_id = assignee.pk if assignee else None
+                if old_assignee_id == new_assignee_id:
+                    updated = current
+                else:
+                    updated_rows = Ticket.objects.filter(
+                        pk=current.pk,
+                        status=current.status,
+                        updated_at=current.updated_at,
+                        assignee_id=old_assignee_id,
+                    ).update(assignee_id=new_assignee_id, updated_at=timezone.now())
+                    if not updated_rows:
+                        raise ValidationError({'detail': 'Ticket changed concurrently; refresh and retry.'})
+                    record_ticket_activity(
+                        current,
+                        request.user,
+                        TicketActivity.Event.ASSIGNED if assignee else TicketActivity.Event.UNASSIGNED,
+                        {
+                            'before': {'id': old_assignee_id, 'username': old_assignee_name},
+                            'after': {'id': new_assignee_id, 'username': assignee.get_username() if assignee else None},
+                        },
+                    )
+                    updated = Ticket.objects.select_related('author', 'assignee', 'category').get(pk=current.pk)
+        except Ticket.DoesNotExist as exc:
+            raise Http404 from exc
+        except OperationalError as exc:
+            raise ValidationError({'detail': 'Ticket changed concurrently; refresh and retry.'}) from exc
+        return Response(TicketReadSerializer(updated).data, status=status.HTTP_200_OK)
 
 
 @never_cache

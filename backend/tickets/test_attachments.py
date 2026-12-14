@@ -1,5 +1,6 @@
 import io
 import tempfile
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,7 +15,7 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from accounts.permissions import STAFF_GROUP_NAME
-from tickets.models import Attachment, Category, Ticket
+from tickets.models import Attachment, Category, Ticket, TicketActivity
 
 User = get_user_model()
 
@@ -52,6 +53,10 @@ class TicketAttachmentApiTests(APITestCase):
         item = response.json()
         self.assertEqual(item['kind'], 'REPAIR')
         self.assertEqual(item['size'], Attachment.objects.get().image.size)
+        self.assertEqual(
+            self.ticket.activity.get(event_type=TicketActivity.Event.ATTACHMENT_ADDED).details,
+            {'attachment_id': item['id'], 'kind': 'REPAIR'},
+        )
         self.assertEqual(item['content_url'], reverse('ticket-attachment-content', args=[self.ticket.pk, item['id']]))
         stored_name = Attachment.objects.get().image.name
         self.assertNotIn('proof', stored_name)
@@ -74,6 +79,28 @@ class TicketAttachmentApiTests(APITestCase):
         self.assertEqual(self.client.get(f'/media/{stored_name}').status_code, status.HTTP_404_NOT_FOUND)
         b''.join(content.streaming_content)
         content.close()
+
+    def test_attachment_upload_replay_returns_existing_file_and_activity(self):
+        self.client.force_authenticate(user=self.reporter)
+        key = str(uuid.uuid4())
+        first = self.client.post(
+            self.list_url,
+            {'image': image_file()},
+            format='multipart',
+            HTTP_IDEMPOTENCY_KEY=key,
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        replay = self.client.post(
+            self.list_url,
+            {'image': image_file(name='different-retry.png')},
+            format='multipart',
+            HTTP_IDEMPOTENCY_KEY=key,
+        )
+        self.assertEqual(replay.status_code, status.HTTP_200_OK)
+        self.assertEqual(replay.json()['id'], first.json()['id'])
+        self.assertEqual(replay.json()['upload_id'], key)
+        self.assertEqual(Attachment.objects.count(), 1)
+        self.assertEqual(self.ticket.activity.filter(event_type=TicketActivity.Event.ATTACHMENT_ADDED).count(), 1)
 
     def test_rejects_fake_oversized_animated_and_oversized_dimensions(self):
         self.client.force_authenticate(user=self.reporter)
@@ -145,6 +172,7 @@ class TicketAttachmentApiTests(APITestCase):
         with self.captureOnCommitCallbacks(execute=True):
             deleted = self.client.delete(delete_url)
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertTrue(self.ticket.activity.filter(event_type=TicketActivity.Event.ATTACHMENT_REMOVED).exists())
         self.assertFalse(storage_path.exists())
 
         self.client.force_authenticate(user=self.tech)

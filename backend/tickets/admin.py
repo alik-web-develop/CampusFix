@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.db.models import Count
 
-from tickets.models import Attachment, Category, Ticket
+from tickets.models import Attachment, Category, Comment, Ticket, TicketActivity
 
 
 @admin.register(Attachment)
@@ -40,13 +40,15 @@ class TicketAdmin(admin.ModelAdmin):
         'title',
         'category',
         'author',
+        'assignee',
         'status',
         'priority',
         'location',
         'created_at',
         'updated_at',
+        'resolved_at',
     )
-    list_filter = ('status', 'priority', 'category', 'created_at')
+    list_filter = ('status', 'priority', 'category', 'assignee', 'created_at')
     search_fields = (
         'title',
         'description',
@@ -54,7 +56,35 @@ class TicketAdmin(admin.ModelAdmin):
         'author__username',
         'category__name',
     )
-    readonly_fields = ('created_at', 'updated_at')
-    list_select_related = ('author', 'category')
+    readonly_fields = ('assignee', 'created_at', 'updated_at', 'resolved_at')
+    list_select_related = ('author', 'assignee', 'category')
     autocomplete_fields = ('author', 'category')
     ordering = ('-created_at', '-id')
+
+
+class ImmutableCollaborationAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Comment)
+class CommentAdmin(ImmutableCollaborationAdmin):
+    list_display = ('id', 'ticket', 'author', 'created_at')
+    list_filter = ('created_at',)
+    search_fields = ('body', 'author__username', 'ticket__title')
+    readonly_fields = ('ticket', 'author', 'body', 'created_at')
+    list_select_related = ('ticket', 'author')
+
+
+@admin.register(TicketActivity)
+class TicketActivityAdmin(ImmutableCollaborationAdmin):
+    list_display = ('id', 'ticket', 'event_type', 'actor', 'created_at')
+    list_filter = ('event_type', 'created_at')
+    readonly_fields = ('ticket', 'actor', 'event_type', 'details', 'created_at')
+    list_select_related = ('ticket', 'actor')

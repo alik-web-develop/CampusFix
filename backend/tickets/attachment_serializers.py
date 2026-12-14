@@ -34,10 +34,11 @@ class AttachmentCreateSerializer(serializers.Serializer):
 class AttachmentReadSerializer(serializers.ModelSerializer):
     uploader = serializers.SerializerMethodField()
     content_url = serializers.SerializerMethodField()
+    upload_id = serializers.UUIDField(source='upload_key', read_only=True, allow_null=True)
 
     class Meta:
         model = Attachment
-        fields = ('id', 'kind', 'created_at', 'size', 'uploader', 'content_url')
+        fields = ('id', 'kind', 'created_at', 'size', 'uploader', 'content_url', 'upload_id')
 
     def get_uploader(self, obj):
         return {'id': obj.uploader_id, 'username': obj.uploader.get_username()}

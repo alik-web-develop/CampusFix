@@ -1,4 +1,5 @@
 from unittest.mock import patch
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -71,6 +72,52 @@ class TicketApiTestBase(APITestCase):
         return reverse('ticket-status', args=[ticket_id])
 
 
+class TicketCreationIdempotencyTests(TicketApiTestBase):
+    def test_same_author_and_key_returns_existing_ticket_without_duplicate_activity(self):
+        self.client.force_authenticate(self.reporter1)
+        payload = {
+            'title': 'Stable request',
+            'description': 'Submitted once even if the response is lost.',
+            'location': 'Room 8',
+            'category_id': self.cat_av.pk,
+        }
+        key = str(uuid.uuid4())
+        first = self.client.post(self.tickets_url, payload, format='json', HTTP_IDEMPOTENCY_KEY=key)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        ticket_id = first.json()['id']
+
+        replay = self.client.post(self.tickets_url, payload, format='json', HTTP_IDEMPOTENCY_KEY=key)
+        self.assertEqual(replay.status_code, status.HTTP_200_OK)
+        self.assertEqual(replay.json()['id'], ticket_id)
+        self.assertEqual(Ticket.objects.filter(author=self.reporter1).count(), 1)
+        self.assertEqual(Ticket.objects.get(pk=ticket_id).activity.count(), 1)
+
+        changed_payload = {**payload, 'title': 'Different request body'}
+        conflict = self.client.post(
+            self.tickets_url,
+            changed_payload,
+            format='json',
+            HTTP_IDEMPOTENCY_KEY=key,
+        )
+        self.assertEqual(conflict.status_code, status.HTTP_409_CONFLICT)
+
+    def test_create_rejects_invalid_idempotency_key_without_changing_old_contract(self):
+        self.client.force_authenticate(self.reporter1)
+        response = self.client.post(
+            self.tickets_url,
+            {'title': 'Key test', 'description': 'Details', 'location': 'Room 1', 'category_id': self.cat_av.pk},
+            format='json',
+            HTTP_IDEMPOTENCY_KEY='not-a-uuid',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        legacy = self.client.post(
+            self.tickets_url,
+            {'title': 'Legacy test', 'description': 'Details', 'location': 'Room 1', 'category_id': self.cat_av.pk},
+            format='json',
+        )
+        self.assertEqual(legacy.status_code, status.HTTP_201_CREATED)
+
+
 class CategoryApiTests(TicketApiTestBase):
     def test_categories_require_auth_and_are_read_only(self):
         anon_res = self.client.get(self.categories_url)
@@ -137,6 +184,7 @@ class TicketCrudAndVisibilityTests(TicketApiTestBase):
             {
                 'id',
                 'author',
+                'assignee',
                 'category',
                 'title',
                 'description',
@@ -145,8 +193,11 @@ class TicketCrudAndVisibilityTests(TicketApiTestBase):
                 'priority',
                 'created_at',
                 'updated_at',
+                'resolved_at',
             },
         )
+        self.assertIsNone(data['assignee'])
+        self.assertIsNone(data['resolved_at'])
         self.assertEqual(
             data['author'],
             {'id': self.reporter1.pk, 'username': self.reporter1.username},
