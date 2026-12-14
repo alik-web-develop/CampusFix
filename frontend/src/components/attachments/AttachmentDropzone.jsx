@@ -1,44 +1,121 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, X } from 'lucide-react'
+import { ImagePlus, LoaderCircle, X } from 'lucide-react'
 
-const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_BYTES = 5 * 1024 * 1024
+import { newIdempotencyKey } from '../../utils/ticketDrafts'
+import { formatFileSize, IMAGE_LIMITS, prepareImageFile } from '../../utils/imageProcessing'
 
-function Preview({ file, onRemove, disabled }) {
+function Preview({ entry, onRemove, disabled }) {
   const [url, setUrl] = useState('')
+  const file = entry.file
+
   useEffect(() => {
     let disposed = false
     const nextUrl = URL.createObjectURL(file)
     Promise.resolve().then(() => { if (!disposed) setUrl(nextUrl) })
     return () => { disposed = true; URL.revokeObjectURL(nextUrl) }
   }, [file])
-  return <div className="attachment-pick"><img src={url} alt={`Preview of ${file.name}`} /><span title={file.name}>{file.name}</span><button type="button" onClick={onRemove} disabled={disabled} aria-label={`Remove ${file.name}`}><X size={14} /></button></div>
+
+  return (
+    <div className="attachment-pick">
+      <img src={url} alt={`Preview of ${entry.originalName}`} />
+      <div className="attachment-pick__info">
+        <span title={entry.originalName}>{entry.originalName}</span>
+          <small>Original {formatFileSize(entry.originalSize)} · upload {formatFileSize(file.size)}</small>
+      </div>
+      <button type="button" onClick={onRemove} disabled={disabled} aria-label={`Remove ${entry.originalName}`}><X size={14} aria-hidden="true" /></button>
+    </div>
+  )
 }
 
-export function AttachmentDropzone({ files, setFiles, disabled = false, maxFiles = 5 }) {
+function asEntry(value) {
+  if (value instanceof File) {
+    return {
+      file: value,
+      originalName: value.name,
+      originalSize: value.size,
+      optimized: false,
+      uploadId: newIdempotencyKey(),
+      uploadState: 'pending',
+      error: '',
+    }
+  }
+  return value
+}
+
+export function AttachmentDropzone({ files, setFiles, disabled = false, maxFiles = 5, onFilesQueued, onProcessingChange }) {
   const input = useRef(null)
   const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState('')
+  const [processing, setProcessing] = useState(false)
+  const [errors, setErrors] = useState([])
+  const entries = files.map(asEntry)
 
-  function addFiles(list) {
-    setError('')
-    const accepted = []
-    for (const file of Array.from(list || [])) {
-      if (!ALLOWED_TYPES.has(file.type)) { setError('Choose JPEG, PNG, or WebP images.'); continue }
-      if (file.size > MAX_BYTES || file.size === 0) { setError('Each image must be smaller than 5 MiB.'); continue }
-      if (files.length + accepted.length >= maxFiles) { setError(`A ticket can contain at most ${maxFiles} images.`); break }
-      if (!files.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified) && !accepted.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) accepted.push(file)
+  async function addFiles(list) {
+    if (processing || disabled) return
+    setErrors([])
+    setProcessing(true)
+    onProcessingChange?.(true)
+    const validationErrors = []
+    const queued = []
+    try {
+      for (const file of Array.from(list || [])) {
+        const duplicate = entries.some((entry) => entry.originalName === file.name && entry.originalSize === file.size && entry.file.lastModified === file.lastModified)
+          || queued.some((entry) => entry.originalName === file.name && entry.originalSize === file.size && entry.file.lastModified === file.lastModified)
+        if (duplicate) continue
+        if (entries.length + queued.length >= maxFiles) {
+          validationErrors.push({ name: file.name, message: `A ticket can contain at most ${maxFiles} images.` })
+          break
+        }
+        queued.push({ file, originalName: file.name, originalSize: file.size, optimized: false, uploadId: newIdempotencyKey(), uploadState: 'optimizing', error: '' })
+      }
+      if (!queued.length) return
+      let working = [...entries, ...queued]
+      setFiles(working)
+      try { await onFilesQueued?.(working) } catch { /* Parent reports storage failure; local validation can still finish. */ }
+      for (const queuedEntry of queued) {
+        try {
+          const prepared = await prepareImageFile(queuedEntry.file)
+          working = working.map((entry) => entry.uploadId === queuedEntry.uploadId
+            ? { ...entry, ...prepared, uploadId: queuedEntry.uploadId, uploadState: 'pending', error: '' }
+            : entry)
+        } catch (error) {
+          validationErrors.push({ name: queuedEntry.originalName, message: error.message || 'This image could not be validated.' })
+          working = working.filter((entry) => entry.uploadId !== queuedEntry.uploadId)
+        }
+        setFiles(working)
+      }
+      setErrors(validationErrors)
+    } finally {
+      setProcessing(false)
+      onProcessingChange?.(false)
+      if (input.current) input.current.value = ''
     }
-    if (accepted.length) setFiles((current) => [...current, ...accepted])
-    if (input.current) input.current.value = ''
   }
 
-  return <div className="attachment-picker">
-    <button type="button" className={`attachment-dropzone ${dragging ? 'attachment-dropzone--active' : ''}`} disabled={disabled || files.length >= maxFiles} onClick={() => input.current?.click()} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files) }} aria-describedby="attachment-hint">
-      <ImagePlus size={20} aria-hidden="true" /><span>Drop images here or browse</span><small id="attachment-hint">JPEG, PNG, WebP · up to 5 MiB each · {maxFiles - files.length} remaining</small>
-    </button>
-    <input ref={input} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => addFiles(event.target.files)} disabled={disabled} />
-    {error && <p className="cf-field__error" role="alert">{error}</p>}
-    {files.length > 0 && <div className="attachment-picks">{files.map((file, index) => <Preview key={`${file.name}-${file.lastModified}-${index}`} file={file} disabled={disabled} onRemove={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} />)}</div>}
-  </div>
+  function removeEntry(index) {
+    setFiles(entries.filter((_, entryIndex) => entryIndex !== index))
+  }
+
+  return (
+    <div className="attachment-picker">
+      <button
+        type="button"
+        className={`attachment-dropzone ${dragging ? 'attachment-dropzone--active' : ''}`}
+        disabled={disabled || processing || entries.length >= maxFiles}
+        onClick={() => input.current?.click()}
+        onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); void addFiles(event.dataTransfer.files) }}
+        aria-describedby="attachment-hint"
+      >
+        <ImagePlus size={20} aria-hidden="true" />
+        <span>Drop images here or browse</span>
+        <small id="attachment-hint">Static JPEG, PNG, WebP · max 5 MiB · 4096 px per side · 16 megapixels · {Math.max(0, maxFiles - entries.length)} slots</small>
+      </button>
+      <input ref={input} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => void addFiles(event.target.files)} disabled={disabled || processing} />
+      {processing && <p className="attachment-processing" role="status" aria-live="polite"><LoaderCircle size={16} className="cf-spin" aria-hidden="true" /> Optimizing images…</p>}
+      {errors.length > 0 && <ul className="attachment-validation-errors" role="alert">{errors.map((error, index) => <li key={`${error.name}-${index}`}><strong>{error.name}</strong><span>{error.message}</span></li>)}</ul>}
+      {entries.length > 0 && <div className="attachment-picks">{entries.map((entry, index) => <Preview key={entry.uploadId || `${entry.originalName}-${entry.file.lastModified}-${index}`} entry={entry} disabled={disabled || processing} onRemove={() => removeEntry(index)} />)}</div>}
+      <p className="attachment-validation-note">Oversized static images are resized and compressed while preserving orientation and transparency. Animated or unsupported files are rejected.</p>
+    </div>
+  )
 }

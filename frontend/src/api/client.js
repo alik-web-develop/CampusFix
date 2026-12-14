@@ -111,12 +111,13 @@ async function ensureCsrfToken(signal) {
   return freshToken
 }
 
-export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
+export async function apiRequest(path, { method = 'GET', body, signal, headers: additionalHeaders = {} } = {}) {
   assertSafeApiPath(path)
 
   const upperMethod = method.toUpperCase()
   const headers = {
     Accept: 'application/json',
+    ...additionalHeaders,
   }
 
   if (UNSAFE_METHODS.has(upperMethod)) {

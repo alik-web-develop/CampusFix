@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 6 (Evidence & attachments): private, permission-checked image uploads and gallery are integrated with the existing ticket workflow. Ticket create JSON and session/CSRF authentication contracts remain unchanged.
+Phase 8 (Premium UI & Analytics) refreshes the existing dark interface and adds client-side charts/sections using the current role-scoped ticket, stats, and activity APIs. Existing ticket, authentication, CSRF, attachment, collaboration, and draft contracts remain unchanged.
 
 ## Prerequisites (Windows)
 
@@ -134,7 +134,49 @@ if (Test-Path .\private_media) { Copy-Item .\private_media .\private_media.bak -
 .\.venv\Scripts\python.exe manage.py migrate
 ```
 
-P6 frontend verification on 2026-12-14: `npm.cmd run lint` and `npm.cmd run build` passed (Vite 8.4.2, 2250 modules). This shell could not run any Django command: the existing `.venv` launcher points to an unavailable Microsoft Store Python executable, and the `py` launcher is absent. Pillow was pinned but not installed here; the P6 migration and new backend tests remain unverified. The user independently confirmed the pre-P6 Django check, migration consistency, and 34/34 backend tests; those results do not cover P6.
+At the time of the initial P6 check on 2026-12-14, frontend lint/build passed, while this shell could not launch the existing `.venv` Python. The user later reported Phase 6 complete, image upload/progress working, the animated-image fixture fix applied, and the test suite returning OK. This is user-reported verification; no local rerun is claimed.
+
+### 7. Collaboration & Activity API (Phase 7)
+
+Ticket reads add nullable `assignee: {id, username}` and `resolved_at` fields. Existing fields and create/edit/status/attachment contracts remain intact. `resolved_at` is set only when a ticket is newly resolved; existing resolved tickets retain `null` because their original resolution time is unknown. Activity tracking begins with the P7 migration; prior events are not fabricated.
+
+| Method & Path | Access | Request / response |
+|---|---|---|
+| `GET /api/technicians/` | Active Staff technician only | Eligible active Staff users as `[{id, username}]`; Django `is_staff` alone does not qualify |
+| `PATCH /api/tickets/{id}/assignment/` | Technician, visible unresolved ticket | `{"assignee_id": integer-or-null}`; returns ticket with nullable assignee; resolved tickets and invalid/inactive/non-Staff targets are rejected |
+| `GET /api/tickets/?assigned=me` | Technician only | Tickets assigned to the current technician; can be combined with existing filters |
+| `GET /api/tickets/{id}/comments/` | Authenticated, visible ticket | Chronological comments as `{id, author, body, created_at}` |
+| `POST /api/tickets/{id}/comments/` | Owner or technician, visible unresolved ticket (CSRF) | `{"body": "..."}`; trimmed plain text, 1–2000 characters; returns `201`; no edit/delete endpoints |
+| `GET /api/tickets/{id}/activity/` | Authenticated, visible ticket | Read-only chronological event list with event type, actor, safe details, and timestamp |
+
+Ticket creation/content edits, status and priority changes, assignment, comments, and attachment upload/removal write activity rows in the same database transaction as the mutation. Comment bodies are not copied into activity details. All nested reads are visibility-scoped; UI role checks do not replace API permissions. SQLite writes use conditional state checks and a write lock pattern; a conflicting write is rejected for refresh/retry instead of reported as successful.
+
+#### Phase 7 migration and verification
+
+The P7 migration only adds nullable `assignee` and `resolved_at` ticket columns and new comment/activity tables; it performs no backfill. Stop Django before backing up the local SQLite database and private media, then run checks before applying migrations:
+
+```powershell
+cd backend
+$backupRoot = Join-Path $env:TEMP 'campusfix-phase7-backup'
+New-Item -ItemType Directory -Force $backupRoot | Out-Null
+Copy-Item .\db.sqlite3 (Join-Path $backupRoot 'db.sqlite3')
+if (Test-Path .\private_media) { Copy-Item .\private_media (Join-Path $backupRoot 'private_media') -Recurse }
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe manage.py migrate
+```
+
+Phase 6 completion, successful image upload/progress behavior, and the complete backend suite returning OK after the animated-image fixture fix were reported by the user on 2026-12-14; they were not independently rerun in this shell. See `PROJECT_STATE.md` for Phase 7 command results and manual checks.
+
+Manual P7 browser checks with Django at `127.0.0.1:8000` and Vite at `localhost:5173`:
+
+1. Sign in as a reporter, open an unresolved owned ticket, post a comment, refresh, and confirm it remains plain text. Verify no edit/delete control appears. Try an empty and over-2000-character comment and confirm validation feedback.
+2. As a second reporter, try the ticket detail/comments/activity API paths directly; each foreign ticket must return 404. As a technician, open the same ticket, select an active Staff technician or Unassigned, and confirm the assignment and timeline update.
+3. As a non-technician, confirm `/api/technicians/` and `/api/tickets/?assigned=me` return 403. As a technician, use My Assignments and confirm it only shows tickets assigned to the current account; `is_staff` alone must not grant access.
+4. As the technician, move an unresolved ticket OPEN → IN_PROGRESS → RESOLVED and change priority before resolution. Confirm assignment/comments/priority are unavailable after resolution, and an old resolved ticket displays “Resolution time not recorded” when `resolved_at` is null.
+5. Upload and remove an allowed image on an unresolved ticket and confirm the activity timeline records both. Confirm the activity contains no comment body. Inspect Network for `X-CSRFToken` on comment, assignment, status, and attachment writes; repeat a comment write without the header and confirm HTTP 403.
+6. Inspect at mobile width (~390px) and desktop width; confirm conversation, assignment, and timeline controls remain readable and keyboard accessible.
 
 Manual browser smoke check with Django on `127.0.0.1:8000` and Vite on `localhost:5173`:
 
@@ -144,6 +186,42 @@ Manual browser smoke check with Django on `127.0.0.1:8000` and Vite on `localhos
 4. Sign in as a second reporter. Direct ticket details and attachment list/content URLs must return 404. Sign in as `tech1`; confirm visible unresolved ticket images load. Verify only the uploader has a delete control and the backend rejects unauthorized deletes.
 5. Try a text file renamed `.png`, a file over 5 MiB, and a sixth image. They must be rejected; resolve the ticket and confirm upload/delete controls are unavailable and API mutations return 403.
 6. Inspect an authorized content response: `image/jpeg`, `image/png`, or `image/webp`, `X-Content-Type-Options: nosniff`, and private/no-store cache headers. A `/media/...` URL must not expose the private file.
+
+#### Pre-Phase 8 reliability follow-up
+
+The browser accepts still JPEG, PNG, and WebP images. The server limits each sanitized image to 5 MiB, 4096 pixels per dimension, 16 million pixels total, and five images per ticket. The browser rejects unsupported, corrupt, animated, and unsafe-to-decode inputs; oversized static images are resized/compressed while preserving aspect ratio and orientation. PNG transparency is retained where the browser supports WebP output, with PNG fallback. Files that fit the size/dimension limits are not recompressed. This preflight improves feedback but the backend Pillow validation remains authoritative.
+
+Ticket create and attachment upload accept optional `Idempotency-Key` UUID headers. The frontend persists each generated key with the user's local draft and reuses it when a response is ambiguous. Ticket keys are scoped to the authenticated author and attachment keys to the ticket; replaying an identical request returns the existing object, while a conflicting ticket payload is rejected. Existing callers may omit these optional headers.
+
+Drafts are saved in IndexedDB under the authenticated user ID and include only ticket fields, selected File/Blob objects, upload states and request identifiers. Credentials and CSRF tokens are not stored. To verify in the browser:
+
+1. Sign in as a reporter, enter ticket fields and select an ordinary JPEG/PNG/WebP. Confirm the image row shows its original and optimized size, and the saved indicator changes from “Saving draft” to “Draft saved.” Refresh with F5 and confirm values and preview return with “Draft restored.”
+2. Select a static image larger than 5 MiB or dimensions above 4096/16 MP. Confirm “Optimizing images…” appears, the output remains within server limits and the aspect ratio/orientation looks correct. Select an animated GIF/APNG/WebP, renamed text file, corrupt image, or unsupported format; confirm it is rejected with a per-file explanation. Confirm valid small images keep their original size and bytes.
+3. As a different authenticated account in the same browser profile, open ticket creation and confirm the first account's draft is not restored. Switch back and confirm its draft remains.
+4. Create a fictional ticket with multiple images, then interrupt one upload (for example by temporarily stopping Django during the image request). Confirm the ticket appears only once, failed attachments offer remove/replace/retry, and progress no longer appears active after failure. Refresh; confirm the saved ticket ID and pending files restore, already uploaded images reconcile, and retry uploads only missing images. Check the ticket list for duplicates.
+5. Complete all uploads and confirm navigation to details and draft cleanup. Start another draft, use “Discard draft,” confirm the prompt, then refresh and verify it is gone. Inspect IndexedDB `campusfix-ticket-drafts`: records are keyed by user ID and contain no passwords, session IDs or CSRF token.
+6. Repeat at a narrow viewport and with reduced motion enabled; verify drop, browse, remove/replace, progress, errors, and confirmation are keyboard accessible and readable.
+
+The reliability follow-up has frontend lint/build results in `PROJECT_STATE.md`. Browser lifecycle and backend tests were not completed in the current shell; use the PowerShell commands below with the existing verified Python environment. Apply the additive `0005_upload_idempotency` migration after backing up the local database and private media folder using the P7 backup procedure.
+
+### Phase 8 — Premium UI & Analytics
+
+The refreshed interface uses the existing dark design system with quieter slate accents, a wider desktop workspace, clearer page headings, consistent control heights, restrained borders, and improved focus/empty states. The ticket detail page places description, evidence, conversation, and activity in the main column, with status, priority, category, reporter, assignee, timestamps, and actions in a side panel that collapses on smaller screens. Ticket filters and the table use a denser hierarchy while retaining horizontal table scrolling on narrow phones. The create/edit form groups location/category and isolates optional evidence; existing IndexedDB draft recovery, idempotent create/upload, and progress states are preserved.
+
+Dashboard visualizations and sections derive only from existing accessible API responses:
+
+- Status distribution uses `/api/stats/`.
+- Category counts and recent tickets use the caller's visible `/api/tickets/` list.
+- Technician queue filters those tickets by the current technician's assignee ID and unresolved status.
+- Recent activity combines activity events from the latest visible tickets using the existing per-ticket activity endpoint.
+
+No analytics backend endpoint, new data fields, mock values, or package dependencies were added. Category/activity visualizations represent the currently returned visible ticket set; they are not a server-side historical report. The optional Kanban view was not included.
+
+#### Phase 8 manual review
+
+Start the existing Django and Vite servers and sign in with a reporter and a Staff technician. Check the dashboard stats, category bars, status distribution, recent ticket links, technician assignment queue, and activity links against actual records. Open a ticket and verify its two-column workspace, attachment gallery, comment composer/history, activity, metadata, and role-aware actions. Check ticket filters and the assignee column for technicians; create/edit a ticket and confirm attachment processing, IndexedDB draft indicators, recovery, and retry still work. At approximately 390px, confirm the details page stacks cleanly, filters wrap, the table scrolls within its container, and controls remain keyboard accessible. Also inspect focus, disabled, loading, error, empty, and reduced-motion states.
+
+Phase 8 frontend `npm.cmd run lint` and `npm.cmd run build` passed; exact results and the outstanding manual visual review are recorded in `PROJECT_STATE.md`. No backend verification is claimed for this phase because its API and backend code were not changed.
 
 #### Request & Response Examples
 

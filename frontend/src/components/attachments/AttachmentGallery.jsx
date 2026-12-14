@@ -62,7 +62,8 @@ export function AttachmentGallery({ ticket }) {
     for (let index = 0; index < files.length; index += 1) {
       setOperation({ stage: 'uploading', completed, total: batch.length, current: index + 1, waiting: true, retry })
       try {
-        uploaded.push(await uploadTicketAttachment(ticket.id, batch[index]))
+        const response = await uploadTicketAttachment(ticket.id, batch[index].file, 'REPORT', batch[index].uploadId)
+        uploaded.push(response)
         completed += 1
         setOperation({ stage: 'uploading', completed, total: batch.length, current: index + 1, waiting: false, retry })
       } catch (error) {
@@ -73,11 +74,11 @@ export function AttachmentGallery({ ticket }) {
             : error.status === 409
               ? `${error.message} Refresh the ticket and check its remaining image slots.`
               : error.message || 'Check this image format and size, then retry.'
-        failed.push({ file: batch[index], message })
+        failed.push({ entry: batch[index], message })
         setOperation({ stage: 'uploading', completed, total: batch.length, current: index + 1, waiting: false, retry })
       }
     }
-    setFiles(failed.map(({ file }) => file))
+    setFiles(failed.map(({ entry, message }) => ({ ...entry, uploadState: 'failed', error: message })))
     setUploadErrors(failed)
     if (uploaded.length) setItems((current) => [...current, ...uploaded])
     setBusy(false)
@@ -86,6 +87,7 @@ export function AttachmentGallery({ ticket }) {
       setReload((value) => value + 1)
       notifyTicketsChanged()
     } else {
+      setOperation(null)
       setActionError(`${failed.length} image(s) could not be uploaded. Retry sends only the remaining files.`)
       if (uploaded.length) {
         setReload((value) => value + 1)
@@ -110,7 +112,7 @@ export function AttachmentGallery({ ticket }) {
     {operation && <OperationProgress {...operation} completionText="All selected images uploaded." />}
     {canUpload && state.status === 'ready' && items.length < 5 && <div className="attachment-upload">
       <AttachmentDropzone files={files} setFiles={updateSelectedFiles} maxFiles={Math.max(0, 5 - items.length)} disabled={busy} />
-      {actionError && <Alert variant="error">{actionError}<ul className="attachment-failure-list">{uploadErrors.map(({ file, message }) => <li key={`${file.name}-${file.lastModified}`}><strong>{file.name}</strong><span>{message}</span></li>)}</ul></Alert>}
+      {actionError && <Alert variant="error">{actionError}<ul className="attachment-failure-list">{uploadErrors.map(({ entry, message }) => <li key={entry.uploadId}><strong>{entry.originalName}</strong><span>{message}</span></li>)}</ul></Alert>}
       <Button variant="primary" onClick={uploadFiles} loading={busy} disabled={files.length === 0}><ImagePlus size={15} /><span>{busy ? 'Uploading…' : uploadErrors.length ? 'Retry failed images' : files.length ? `Upload ${files.length} image${files.length === 1 ? '' : 's'}` : 'Select images'}</span></Button>
     </div>}
     {actionError && !canUpload && <Alert variant="error">{actionError}</Alert>}

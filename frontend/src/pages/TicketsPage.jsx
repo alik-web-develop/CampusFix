@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Plus, RefreshCw, Search, X } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+import { ClipboardList, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { fetchCategories, fetchTickets } from '../api/tickets'
 import { Alert } from '../components/ui/Alert'
@@ -14,6 +14,7 @@ const EMPTY_FILTERS = { search: '', status: '', priority: '', category: '' }
 export function TicketsPage() {
   const { user } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const isTechnician = user?.role === 'technician'
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [searchQuery, setSearchQuery] = useState('')
@@ -23,6 +24,7 @@ export function TicketsPage() {
   const [reload, setReload] = useState(0)
   const [state, setState] = useState({ status: 'loading', tickets: [], error: '' })
   const [ticketScope, setTicketScope] = useState('all')
+  const assignedOnly = isTechnician && new URLSearchParams(location.search).get('assigned') === 'me'
   const { status, priority, category } = filters
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function TicketsPage() {
     Promise.resolve().then(() => {
       if (controller.signal.aborted) return null
       setState({ status: 'loading', tickets: [], error: '' })
-      return fetchTickets({ status, priority, category, search: searchQuery }, controller.signal)
+      return fetchTickets({ status, priority, category, search: searchQuery, ...(assignedOnly ? { assigned: 'me' } : {}) }, controller.signal)
     }).then((tickets) => {
       if (!tickets) return
       setState({ status: 'ready', tickets, error: '' })
@@ -55,7 +57,7 @@ export function TicketsPage() {
         }
       })
     return () => controller.abort()
-  }, [status, priority, category, searchQuery, reload])
+  }, [status, priority, category, searchQuery, reload, assignedOnly])
 
   function updateFilter(name, value) {
     setFilters((current) => ({ ...current, [name]: value }))
@@ -71,17 +73,19 @@ export function TicketsPage() {
     setReload((value) => value + 1)
   }
 
-  const visibleTickets = isTechnician && ticketScope === 'mine'
+  const visibleTickets = isTechnician && !assignedOnly && ticketScope === 'mine'
     ? state.tickets.filter((ticket) => ticket.author.id === user?.id)
     : state.tickets
+  const activeFilterCount = Object.values(filters).filter(Boolean).length
 
   return (
     <>
       <div className="page-head">
         <div className="page-head__text">
-          <h2 className="page-head__title">{isTechnician ? 'All tickets' : 'My tickets'}</h2>
+          <span className="page-eyebrow">Requests</span>
+          <h2 className="page-head__title">{assignedOnly ? 'My assignments' : isTechnician ? 'All tickets' : 'My tickets'}</h2>
           <p className="page-head__subtitle">
-            {isTechnician ? 'Campus requests visible to your technician role.' : 'Requests submitted from your account.'}
+            {assignedOnly ? 'Unresolved and resolved requests assigned to you.' : isTechnician ? 'Campus requests visible to your technician role.' : 'Requests submitted from your account.'}
           </p>
         </div>
         <Link to="/tickets/new" className="cf-btn cf-btn--primary"><Plus size={16} aria-hidden="true" /><span>New ticket</span></Link>
@@ -90,6 +94,7 @@ export function TicketsPage() {
       {location.state?.notice && <Alert variant="success">{location.state.notice}</Alert>}
 
       <section className="section-card ticket-filters" aria-label="Filter tickets">
+        <div className="section-card__header ticket-filters__header"><div><h3 className="section-card__title">Filters</h3><p className="section-card__description">Narrow the list by keyword or request details.</p></div>{activeFilterCount > 0 && <span className="filter-count">{activeFilterCount} active</span>}</div>
         <div className="ticket-filter-search">
           <Search size={16} aria-hidden="true" />
           <label className="visually-hidden" htmlFor="ticket-search">Search tickets</label>
@@ -108,13 +113,13 @@ export function TicketsPage() {
           <select id="filter-category" value={filters.category} onChange={(event) => updateFilter('category', event.target.value)}>
             <option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
-          <Button variant="ghost" size="sm" onClick={clearFilters}><X size={14} aria-hidden="true" /><span>Clear</span></Button>
+          <Button variant="ghost" size="sm" onClick={clearFilters} disabled={!activeFilterCount}><X size={14} aria-hidden="true" /><span>Clear filters</span></Button>
         </div>
         {categoryError && <Alert variant="error">Could not load categories: {categoryError} <button className="inline-button" type="button" onClick={() => setCategoryReload((value) => value + 1)}>Retry</button></Alert>}
       </section>
 
       <section className="section-card" aria-label={isTechnician ? 'All tickets' : 'My tickets'}>
-        <div className="section-card__header"><h3 className="section-card__title">{isTechnician ? (ticketScope === 'mine' ? 'Your requests' : 'Campus requests') : 'Your requests'}</h3><div className="section-card__header-actions">{isTechnician && <div className="ticket-scope" role="group" aria-label="Ticket visibility"><button type="button" aria-pressed={ticketScope === 'all'} onClick={() => setTicketScope('all')}>All tickets</button><button type="button" aria-pressed={ticketScope === 'mine'} onClick={() => setTicketScope('mine')}>My tickets</button></div>}{state.status === 'ready' && <span className="section-card__meta">{visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}</span>}</div></div>
+        <div className="section-card__header"><div><h3 className="section-card__title">{assignedOnly ? 'Assigned to you' : isTechnician ? (ticketScope === 'mine' ? 'Your requests' : 'Campus requests') : 'Your requests'}</h3>{state.status === 'ready' && <p className="section-card__description">{visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}{activeFilterCount ? ' matching your filters' : ''}</p>}</div><div className="section-card__header-actions">{isTechnician && <div className="ticket-scope" role="group" aria-label="Ticket visibility"><button type="button" aria-pressed={!assignedOnly && ticketScope === 'all'} onClick={() => { setTicketScope('all'); navigate('/tickets') }}>All tickets</button><button type="button" aria-pressed={!assignedOnly && ticketScope === 'mine'} onClick={() => { setTicketScope('mine'); navigate('/tickets') }}>My tickets</button><Link to="/tickets?assigned=me" className="ticket-scope__link" aria-current={assignedOnly ? 'page' : undefined}><ClipboardList size={13} aria-hidden="true" />My assignments</Link></div>}</div></div>
         {state.status === 'loading' && <LoadingState message="Loading tickets..." />}
         {state.status === 'error' && <><Alert variant="error">{state.error}</Alert><Button variant="secondary" size="sm" onClick={retry}><RefreshCw size={14} aria-hidden="true" /><span>Retry</span></Button></>}
         {state.status === 'ready' && <TicketTable tickets={visibleTickets} isTechnician={isTechnician} />}

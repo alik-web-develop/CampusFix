@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard,
+  ClipboardList,
   LogOut,
   Menu,
   PlusCircle,
@@ -44,7 +45,9 @@ export function AppLayout() {
 
   const isTechnician = user?.role === 'technician'
   const roleLabel = isTechnician ? 'Technician' : 'Reporter'
-  const pageTitle = getPageTitle(location.pathname, isTechnician)
+  const pageTitle = location.pathname === '/tickets' && location.search.includes('assigned=me')
+    ? 'My Assignments'
+    : getPageTitle(location.pathname, isTechnician)
 
   useEffect(() => {
     if (!sidebarOpen) {
@@ -99,6 +102,7 @@ export function AppLayout() {
             >
               <BrandMark size={24} />
             </NavLink>
+
             <button
               type="button"
               className="app-sidebar__close"
@@ -116,19 +120,28 @@ export function AppLayout() {
               end
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `app-nav__link ${isActive ? 'app-nav__link--active' : ''}`
+                `app-nav__link ${isActive && !location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`
               }
             >
               <LayoutDashboard size={16} aria-hidden="true" />
               <span>Overview</span>
             </NavLink>
 
+            {isTechnician && <NavLink
+              to="/tickets?assigned=me"
+              onClick={() => setSidebarOpen(false)}
+              className={({ isActive }) => `app-nav__link ${isActive && location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`}
+            >
+              <ClipboardList size={16} aria-hidden="true" />
+              <span>My Assignments</span>
+            </NavLink>}
+
             <NavLink
               to="/tickets"
               end
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `app-nav__link ${isActive ? 'app-nav__link--active' : ''}`
+                `app-nav__link ${isActive && !location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`
               }
             >
               <Ticket size={16} aria-hidden="true" />
