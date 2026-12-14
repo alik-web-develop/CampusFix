@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { LoadingState } from '../components/ui/LoadingState'
 import { TicketTable } from '../components/TicketTable'
+import { Select } from '../components/ui/Select'
 import { useAuth } from '../hooks/useAuth'
 
 const EMPTY_FILTERS = { search: '', status: '', priority: '', category: '' }
@@ -102,17 +103,17 @@ export function TicketsPage() {
         </div>
         <div className="ticket-filter-selects">
           <label className="visually-hidden" htmlFor="filter-status">Filter by status</label>
-          <select id="filter-status" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+          <Select id="filter-status" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
             <option value="">All statuses</option><option value="OPEN">Open</option><option value="IN_PROGRESS">In progress</option><option value="RESOLVED">Resolved</option>
-          </select>
+          </Select>
           <label className="visually-hidden" htmlFor="filter-priority">Filter by priority</label>
-          <select id="filter-priority" value={filters.priority} onChange={(event) => updateFilter('priority', event.target.value)}>
+          <Select id="filter-priority" value={filters.priority} onChange={(event) => updateFilter('priority', event.target.value)}>
             <option value="">All priorities</option><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option>
-          </select>
+          </Select>
           <label className="visually-hidden" htmlFor="filter-category">Filter by category</label>
-          <select id="filter-category" value={filters.category} onChange={(event) => updateFilter('category', event.target.value)}>
+          <Select id="filter-category" value={filters.category} onChange={(event) => updateFilter('category', event.target.value)}>
             <option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
+          </Select>
           <Button variant="ghost" size="sm" onClick={clearFilters} disabled={!activeFilterCount}><X size={14} aria-hidden="true" /><span>Clear filters</span></Button>
         </div>
         {categoryError && <Alert variant="error">Could not load categories: {categoryError} <button className="inline-button" type="button" onClick={() => setCategoryReload((value) => value + 1)}>Retry</button></Alert>}

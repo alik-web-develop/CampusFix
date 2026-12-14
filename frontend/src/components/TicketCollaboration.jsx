@@ -5,6 +5,7 @@ import { addTicketComment, fetchTechnicians, fetchTicketActivity, fetchTicketCom
 import { Alert } from './ui/Alert'
 import { Button } from './ui/Button'
 import { LoadingState } from './ui/LoadingState'
+import { Select } from './ui/Select'
 import { formatTicketDate } from '../utils/ticketPresentation'
 
 export function TicketAssignment({ ticket, onTicketChange }) {
@@ -51,10 +52,10 @@ export function TicketAssignment({ ticket, onTicketChange }) {
     <div className="ticket-collab-block">
       <label className="cf-field__label" htmlFor="ticket-assignee">Assigned technician</label>
       {loading ? <LoadingState message="Loading technicians..." /> : (
-        <select id="ticket-assignee" className="ticket-select" value={ticket.assignee?.id ?? ''} onChange={changeAssignment} disabled={busy}>
+        <Select id="ticket-assignee" className="ticket-select" value={ticket.assignee?.id ?? ''} onChange={changeAssignment} disabled={busy}>
           <option value="">Unassigned</option>
           {technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.username}</option>)}
-        </select>
+        </Select>
       )}
       {busy && <span className="ticket-collab-status" role="status">Saving assignment...</span>}
       {feedback && <span className="ticket-collab-status" role="status">{feedback}</span>}

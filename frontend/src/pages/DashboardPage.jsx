@@ -8,6 +8,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { LoadingState } from '../components/ui/LoadingState'
 import { TicketTable } from '../components/TicketTable'
+import { AmbientBackground } from '../components/AmbientBackground'
 import { useAuth } from '../hooks/useAuth'
 import { formatTicketDate } from '../utils/ticketPresentation'
 
@@ -116,8 +117,9 @@ export function DashboardPage() {
   return (
     <>
       <div className="page-head dashboard-head">
+        <AmbientBackground variant="header" />
         <div className="page-head__text"><span className="page-eyebrow">Campus operations</span><h2 className="page-head__title">Overview</h2><p className="page-head__subtitle">{isTechnician ? 'A live view of maintenance requests across campus.' : 'A live view of the requests you have reported.'}</p></div>
-        <Link to="/tickets/new" className="cf-btn cf-btn--primary"><Plus size={16} aria-hidden="true" /><span>New ticket</span></Link>
+        <Link to="/tickets/new" className="cf-btn cf-btn--primary dashboard-head__action"><Plus size={16} aria-hidden="true" /><span>New ticket</span></Link>
       </div>
 
       {currentStats && statsState.status === 'error' && <section className="section-card"><Alert variant="error">{statsState.error}</Alert><Button variant="secondary" size="sm" onClick={handleRetry}><RefreshCw size={14} aria-hidden="true" /><span>Retry</span></Button></section>}

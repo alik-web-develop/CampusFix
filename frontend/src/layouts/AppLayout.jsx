@@ -11,6 +11,8 @@ import {
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { BrandMark } from '../components/BrandMark'
+import { AmbientBackground } from '../components/AmbientBackground'
+import { Select } from '../components/ui/Select'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { StatusDot } from '../components/ui/StatusDot'
@@ -95,6 +97,7 @@ export function AppLayout() {
         className={`app-sidebar ${sidebarOpen ? 'app-sidebar--open' : ''}`}
         aria-label="Primary navigation"
       >
+        <AmbientBackground variant="sidebar" />
         <div className="app-sidebar__top">
           <div className="app-sidebar__brand-row">
             <NavLink
@@ -125,7 +128,7 @@ export function AppLayout() {
                 `app-nav__link ${isActive && !location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`
               }
             >
-              <LayoutDashboard size={16} aria-hidden="true" />
+              <LayoutDashboard size={19} aria-hidden="true" />
               <span>Overview</span>
             </NavLink>
 
@@ -134,7 +137,7 @@ export function AppLayout() {
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => `app-nav__link ${isActive && location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`}
             >
-              <ClipboardList size={16} aria-hidden="true" />
+              <ClipboardList size={19} aria-hidden="true" />
               <span>My Assignments</span>
             </NavLink>}
 
@@ -146,7 +149,7 @@ export function AppLayout() {
                 `app-nav__link ${isActive && !location.search.includes('assigned=me') ? 'app-nav__link--active' : ''}`
               }
             >
-              <Ticket size={16} aria-hidden="true" />
+              <Ticket size={19} aria-hidden="true" />
               <span>{isTechnician ? 'All Tickets' : 'My Tickets'}</span>
             </NavLink>
 
@@ -158,7 +161,7 @@ export function AppLayout() {
                 `app-nav__link ${isActive ? 'app-nav__link--active' : ''}`
               }
             >
-              <PlusCircle size={16} aria-hidden="true" />
+              <PlusCircle size={19} aria-hidden="true" />
               <span>Create Ticket</span>
             </NavLink>
           </nav>
@@ -211,7 +214,8 @@ export function AppLayout() {
           <div className="app-header__right">
             <label className="theme-selector">
               <span className="visually-hidden">Appearance</span>
-              <select
+              <Select
+                className="theme-select"
                 aria-label="Appearance"
                 value={mode}
                 onChange={(event) => setMode(event.target.value)}
@@ -219,7 +223,7 @@ export function AppLayout() {
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
                 <option value="system">System</option>
-              </select>
+              </Select>
             </label>
             <span className="app-header__username">{user?.username}</span>
             <StatusDot variant={isTechnician ? 'primary' : 'success'}>

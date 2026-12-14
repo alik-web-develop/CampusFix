@@ -15,6 +15,19 @@
   --text-muted: #6F6458;
   --accent-text: #994E2F;
   --accent-soft: #F3E1D4;
+  --ambient-upper: #E6E3D5;
+  --ambient-middle: #E7DBCA;
+  --ambient-lower: #E8B89C;
+  --ambient-layer: #FFFDF9;
+  --ambient-layer-opacity: 0.21;
+  --ambient-header-layer-1: #FFF8F0;
+  --ambient-header-layer-2: #F4E7D8;
+  --ambient-header-layer-3: #E8D6C3;
+  --ambient-header-layer-4: #DDC6B0;
+  --ambient-header-layer-opacity-1: 0.62;
+  --ambient-header-layer-opacity-2: 0.72;
+  --ambient-header-layer-opacity-3: 0.82;
+  --ambient-header-layer-opacity-4: 0.88;
 
   --semantic-success: #28664A;
   --semantic-success-bg: #E1EEE5;
@@ -79,6 +92,19 @@
   --text-muted: #A79A8C;
   --accent-text: #E8B89C;
   --accent-soft: #3B2A22;
+  --ambient-upper: #343326;
+  --ambient-middle: #3E3028;
+  --ambient-lower: #5C382B;
+  --ambient-layer: #E8B89C;
+  --ambient-layer-opacity: 0.055;
+  --ambient-header-layer-1: var(--peach);
+  --ambient-header-layer-2: var(--peach);
+  --ambient-header-layer-3: var(--peach);
+  --ambient-header-layer-4: var(--peach);
+  --ambient-header-layer-opacity-1: 0.075;
+  --ambient-header-layer-opacity-2: 0.075;
+  --ambient-header-layer-opacity-3: 0.075;
+  --ambient-header-layer-opacity-4: 0.075;
 
   --semantic-success: #A6D2B4;
   --semantic-success-bg: #26372D;
@@ -143,8 +169,8 @@
   --radius-sm: 7px;
   --radius-md: 10px;
   --radius-lg: 12px;
-  --sidebar-width: 256px;
-  --header-height: 60px;
+  --sidebar-width: 252px;
+  --header-height: 64px;
   --shadow-panel: 0 1px 2px rgb(46 41 35 / 8%);
   --transition-fast: 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
