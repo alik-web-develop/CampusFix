@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from accounts.permissions import STAFF_GROUP_NAME
+from accounts.models import TechnicianProfile
 from tickets.models import Comment, Ticket, TicketActivity
 
 User = get_user_model()
@@ -22,6 +23,7 @@ class TicketAssignmentSerializer(serializers.Serializer):
         queryset=User.objects.filter(
             is_active=True,
             groups__name=STAFF_GROUP_NAME,
+            technician_profile__is_available=True,
         ).distinct(),
         allow_null=True,
     )

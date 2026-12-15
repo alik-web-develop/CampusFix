@@ -41,11 +41,17 @@
   --semantic-info: #554F32;
   --semantic-info-bg: #EEEBDC;
   --semantic-info-border: #554F32;
-  --status-open: var(--semantic-warning);
+  --chart-status-open: #B77918;
+  --chart-status-progress: #3977A8;
+  --chart-status-resolved: #288166;
+  --status-open: var(--chart-status-open);
+  --status-open-text: #795613;
   --status-open-bg: var(--semantic-warning-bg);
-  --status-progress: #625D38;
-  --status-progress-bg: #EEEBDC;
-  --status-resolved: var(--semantic-success);
+  --status-progress: var(--chart-status-progress);
+  --status-progress-text: #285A7D;
+  --status-progress-bg: #E4EEF5;
+  --status-resolved: var(--chart-status-resolved);
+  --status-resolved-text: #28664A;
   --status-resolved-bg: var(--semantic-success-bg);
   --priority-high: var(--semantic-error);
   --priority-medium: var(--semantic-warning);
@@ -118,12 +124,18 @@
   --semantic-info: #D4CFA6;
   --semantic-info-bg: #343125;
   --semantic-info-border: #D4CFA6;
-  --status-open: var(--semantic-warning);
-  --status-open-bg: var(--semantic-warning-bg);
-  --status-progress: #C9C39A;
-  --status-progress-bg: #343125;
-  --status-resolved: var(--semantic-success);
-  --status-resolved-bg: var(--semantic-success-bg);
+  --chart-status-open: #E9B85F;
+  --chart-status-progress: #7DB5E2;
+  --chart-status-resolved: #79C8A5;
+  --status-open: var(--chart-status-open);
+  --status-open-text: #F2D38B;
+  --status-open-bg: #3A3020;
+  --status-progress: var(--chart-status-progress);
+  --status-progress-text: #B8D8EF;
+  --status-progress-bg: #263744;
+  --status-resolved: var(--chart-status-resolved);
+  --status-resolved-text: #A6D2B4;
+  --status-resolved-bg: #26372D;
   --priority-high: var(--semantic-error);
   --priority-medium: var(--semantic-warning);
   --priority-low: var(--semantic-success);
@@ -173,6 +185,7 @@
   --header-height: 64px;
   --shadow-panel: 0 1px 2px rgb(46 41 35 / 8%);
   --transition-fast: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-sidebar: 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 $bp-tablet: 1024px;

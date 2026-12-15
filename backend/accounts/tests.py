@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from accounts.permissions import (
     ROLE_REPORTER,
+    ROLE_ADMIN,
     ROLE_TECHNICIAN,
     STAFF_GROUP_NAME,
     can_edit_or_delete_ticket,
@@ -99,21 +100,29 @@ class CsrfAndAuthFlowTests(TestCase):
         )
         self.assertEqual(response.status_code, 201)
         data = response.json()
+        created_user = User.objects.get(username='alice_rep')
         self.assertEqual(
-            set(data.keys()),
-            {'id', 'username', 'email', 'role'},
+            data,
+            {
+                'id': created_user.pk,
+                'username': 'alice_rep',
+                'email': 'alice@campus.example',
+                'role': ROLE_REPORTER,
+                'application_role': 'student',
+                'display_role': 'Student',
+                'capabilities': ['news:read', 'tickets:create', 'tickets:own', 'faq:read'],
+            },
         )
         self.assertEqual(data['username'], 'alice_rep')
         self.assertEqual(data['email'], 'alice@campus.example')
         self.assertEqual(data['role'], ROLE_REPORTER)
         self.assertNotIn('password', data)
 
-        created_user = User.objects.get(username='alice_rep')
         self.assertNotEqual(created_user.password, password)
         self.assertTrue(created_user.check_password(password))
         self.assertFalse(created_user.is_staff)
         self.assertFalse(created_user.is_superuser)
-        self.assertFalse(created_user.groups.exists())
+        self.assertEqual(set(created_user.groups.values_list('name', flat=True)), {'Student'})
 
         # Registration must not automatically log the user in.
         self.assertNotIn('sessionid', response.cookies)
@@ -218,6 +227,9 @@ class CsrfAndAuthFlowTests(TestCase):
                 'username': 'bob_rep',
                 'email': 'bob@campus.example',
                 'role': ROLE_REPORTER,
+                'application_role': 'student',
+                'display_role': 'Student',
+                'capabilities': ['news:read', 'tickets:create', 'tickets:own', 'faq:read'],
             },
         )
         self.assertIn('sessionid', login_res.cookies)
@@ -234,6 +246,9 @@ class CsrfAndAuthFlowTests(TestCase):
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.json()['username'], 'bob_rep')
         self.assertEqual(me_res.json()['role'], ROLE_REPORTER)
+        self.assertEqual(me_res.json()['application_role'], 'student')
+        self.assertEqual(me_res.json()['display_role'], 'Student')
+        self.assertEqual(me_res.json()['capabilities'], ['news:read', 'tickets:create', 'tickets:own', 'faq:read'])
 
         # Logout without CSRF fails.
         logout_no_csrf = self._post_json(self.logout_url, {})
@@ -400,22 +415,22 @@ class AuthorizationAndVisibilityTests(TestCase):
         )
 
     def test_role_resolution_rules(self):
-        self.assertEqual(get_user_role(self.reporter1), ROLE_REPORTER)
+        self.assertEqual(get_user_role(self.reporter1), 'student')
         self.assertFalse(is_technician(self.reporter1))
 
         self.assertEqual(get_user_role(self.technician), ROLE_TECHNICIAN)
         self.assertTrue(is_technician(self.technician))
 
-        self.assertEqual(get_user_role(self.admin_only), ROLE_REPORTER)
+        self.assertEqual(get_user_role(self.admin_only), 'student')
         self.assertFalse(is_technician(self.admin_only))
 
-        self.assertEqual(get_user_role(self.superuser_only), ROLE_REPORTER)
+        self.assertEqual(get_user_role(self.superuser_only), ROLE_ADMIN)
         self.assertFalse(is_technician(self.superuser_only))
 
-        self.assertEqual(get_user_role(self.superuser_tech), ROLE_TECHNICIAN)
+        self.assertEqual(get_user_role(self.superuser_tech), ROLE_ADMIN)
         self.assertTrue(is_technician(self.superuser_tech))
 
-        self.assertEqual(get_user_role(self.inactive_tech), ROLE_REPORTER)
+        self.assertEqual(get_user_role(self.inactive_tech), 'student')
         self.assertFalse(is_technician(self.inactive_tech))
 
         self.assertFalse(is_technician(AnonymousUser()))
@@ -456,3 +471,33 @@ class AuthorizationAndVisibilityTests(TestCase):
         self.assertFalse(can_update_ticket_status(self.reporter1))
         self.assertFalse(can_update_ticket_status(self.admin_only))
         self.assertFalse(can_update_ticket_status(self.inactive_tech))
+
+
+class RoleAdministrationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.manager = User.objects.create_user(username='manager_role')
+        manager_group, _ = Group.objects.get_or_create(name='Manager')
+        self.manager.groups.add(manager_group)
+        self.target = User.objects.create_user(username='role_target', is_staff=True)
+        self.admin = User.objects.create_superuser(username='role_admin', email='role-admin@campus.example', password=_make_strong_password())
+
+    def test_manager_and_is_staff_cannot_grant_roles(self):
+        self.client.force_authenticate(self.manager)
+        self.assertEqual(self.client.patch(f'/api/auth/management/roles/{self.target.pk}/', {'role': 'technician'}, format='json').status_code, 403)
+        self.client.force_authenticate(self.target)
+        self.assertEqual(self.client.get('/api/auth/management/roles/').status_code, 403)
+
+    def test_admin_can_assign_role_without_changing_django_flags(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(f'/api/auth/management/roles/{self.target.pk}/', {'role': 'teacher'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['application_role'], 'teacher')
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_staff)
+        self.assertFalse(self.target.is_superuser)
+
+    def test_public_registration_rejects_role_escalation(self):
+        response = self.client.post('/api/auth/register/', {'username': 'attempted_manager', 'email': 'attempt@example.test', 'password': _make_strong_password(), 'role': 'manager'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(User.objects.filter(username='attempted_manager').exists())

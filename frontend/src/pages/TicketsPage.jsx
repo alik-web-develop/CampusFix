@@ -7,8 +7,10 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { LoadingState } from '../components/ui/LoadingState'
 import { TicketTable } from '../components/TicketTable'
+import { TicketBoard } from '../components/TicketBoard'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../hooks/useAuth'
+import { hasCapability } from '../utils/roles'
 
 const EMPTY_FILTERS = { search: '', status: '', priority: '', category: '' }
 
@@ -16,16 +18,24 @@ export function TicketsPage() {
   const { user } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const isTechnician = user?.role === 'technician'
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const initialParams = new URLSearchParams(location.search)
+  const isTechnician = hasCapability(user, 'tickets:campus')
+  const [filters, setFilters] = useState(() => ({
+    search: initialParams.get('search') || '', status: initialParams.get('status') || '',
+    priority: initialParams.get('priority') || '', category: initialParams.get('category') || '',
+  }))
   const [searchQuery, setSearchQuery] = useState('')
   const [categories, setCategories] = useState([])
   const [categoryError, setCategoryError] = useState('')
   const [categoryReload, setCategoryReload] = useState(0)
   const [reload, setReload] = useState(0)
   const [state, setState] = useState({ status: 'loading', tickets: [], error: '' })
-  const [ticketScope, setTicketScope] = useState('all')
-  const assignedOnly = isTechnician && new URLSearchParams(location.search).get('assigned') === 'me'
+  const [ticketScope, setTicketScope] = useState(initialParams.get('scope') === 'mine' ? 'mine' : 'all')
+  const [viewMode, setViewMode] = useState(initialParams.get('view') === 'board' ? 'board' : 'table')
+  const assignedOnly = user?.capabilities?.includes('tickets:assignments') && new URLSearchParams(location.search).get('assigned') === 'me'
+  const assignmentParams = new URLSearchParams(location.search)
+  assignmentParams.set('assigned', 'me')
+  assignmentParams.delete('scope')
   const { status, priority, category } = filters
 
   useEffect(() => {
@@ -62,10 +72,34 @@ export function TicketsPage() {
 
   function updateFilter(name, value) {
     setFilters((current) => ({ ...current, [name]: value }))
+    const params = new URLSearchParams(location.search)
+    if (value) params.set(name, value)
+    else params.delete(name)
+    navigate({ pathname: '/tickets', search: params.toString() ? `?${params}` : '' }, { replace: true })
   }
 
   function clearFilters() {
     setFilters(EMPTY_FILTERS)
+    const params = new URLSearchParams(location.search)
+    for (const name of Object.keys(EMPTY_FILTERS)) params.delete(name)
+    navigate({ pathname: '/tickets', search: params.toString() ? `?${params}` : '' }, { replace: true })
+  }
+
+  function setView(value) {
+    setViewMode(value)
+    const params = new URLSearchParams(location.search)
+    if (value === 'table') params.delete('view')
+    else params.set('view', value)
+    navigate({ pathname: '/tickets', search: params.toString() ? `?${params}` : '' }, { replace: true })
+  }
+
+  function setScope(value) {
+    setTicketScope(value)
+    const params = new URLSearchParams(location.search)
+    if (value === 'all') params.delete('scope')
+    else params.set('scope', value)
+    params.delete('assigned')
+    navigate({ pathname: '/tickets', search: params.toString() ? `?${params}` : '' }, { replace: true })
   }
 
   function retry() {
@@ -120,10 +154,10 @@ export function TicketsPage() {
       </section>
 
       <section className="section-card" aria-label={isTechnician ? 'All tickets' : 'My tickets'}>
-        <div className="section-card__header"><div><h3 className="section-card__title">{assignedOnly ? 'Assigned to you' : isTechnician ? (ticketScope === 'mine' ? 'Your requests' : 'Campus requests') : 'Your requests'}</h3>{state.status === 'ready' && <p className="section-card__description">{visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}{activeFilterCount ? ' matching your filters' : ''}</p>}</div><div className="section-card__header-actions">{isTechnician && <div className="ticket-scope" role="group" aria-label="Ticket visibility"><button type="button" aria-pressed={!assignedOnly && ticketScope === 'all'} onClick={() => { setTicketScope('all'); navigate('/tickets') }}>All tickets</button><button type="button" aria-pressed={!assignedOnly && ticketScope === 'mine'} onClick={() => { setTicketScope('mine'); navigate('/tickets') }}>My tickets</button><Link to="/tickets?assigned=me" className="ticket-scope__link" aria-current={assignedOnly ? 'page' : undefined}><ClipboardList size={13} aria-hidden="true" />My assignments</Link></div>}</div></div>
+        <div className="section-card__header"><div><h3 className="section-card__title">{assignedOnly ? 'Assigned to you' : isTechnician ? (ticketScope === 'mine' ? 'Your requests' : 'Campus requests') : 'Your requests'}</h3>{state.status === 'ready' && <p className="section-card__description">{visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}{activeFilterCount ? ' matching your filters' : ''}</p>}</div><div className="section-card__header-actions">{isTechnician && <div className="ticket-scope" role="group" aria-label="Ticket visibility"><button type="button" aria-pressed={!assignedOnly && ticketScope === 'all'} onClick={() => setScope('all')}>All tickets</button><button type="button" aria-pressed={!assignedOnly && ticketScope === 'mine'} onClick={() => setScope('mine')}>My tickets</button><Link to={{ pathname: '/tickets', search: assignmentParams.toString() ? `?${assignmentParams}` : '' }} className="ticket-scope__link" aria-current={assignedOnly ? 'page' : undefined}><ClipboardList size={13} aria-hidden="true" />My assignments</Link></div>}<div className="ticket-view-toggle" role="group" aria-label="Ticket view"><button type="button" aria-pressed={viewMode === 'table'} onClick={() => setView('table')}>Table</button><button type="button" aria-pressed={viewMode === 'board'} onClick={() => setView('board')}>Board</button></div></div></div>
         {state.status === 'loading' && <LoadingState message="Loading tickets..." />}
         {state.status === 'error' && <><Alert variant="error">{state.error}</Alert><Button variant="secondary" size="sm" onClick={retry}><RefreshCw size={14} aria-hidden="true" /><span>Retry</span></Button></>}
-        {state.status === 'ready' && <TicketTable tickets={visibleTickets} isTechnician={isTechnician} />}
+        {state.status === 'ready' && (viewMode === 'table' ? <TicketTable tickets={visibleTickets} isTechnician={isTechnician} /> : <TicketBoard tickets={visibleTickets} />)}
       </section>
     </>
   )

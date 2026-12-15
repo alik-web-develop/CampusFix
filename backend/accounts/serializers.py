@@ -4,7 +4,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 
-from accounts.permissions import get_user_role
+from accounts.permissions import get_user_capabilities, get_user_role
 
 User = get_user_model()
 username_validator = UnicodeUsernameValidator()
@@ -15,11 +15,15 @@ LOGIN_ALLOWED_FIELDS = {'username', 'password'}
 
 def serialize_user(user):
     """Return the public user representation matching the API contract."""
+    application_role = get_user_role(user)
     return {
         'id': user.pk,
         'username': user.username,
         'email': user.email,
-        'role': get_user_role(user),
+        'role': 'technician' if application_role == 'technician' else 'reporter',
+        'application_role': application_role,
+        'display_role': application_role.replace('_', ' ').title(),
+        'capabilities': get_user_capabilities(user),
     }
 
 

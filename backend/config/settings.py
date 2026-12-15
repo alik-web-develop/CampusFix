@@ -27,15 +27,19 @@ SECRET_KEY = os.environ.get(
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'true').lower() == 'true'
+if not DEBUG and SECRET_KEY == 'django-insecure-campusfix-local-dev-only-key':
+    raise RuntimeError('DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is false.')
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost' if DEBUG else '').split(',') if host.strip()]
+if not DEBUG and (not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS):
+    raise RuntimeError('Set DJANGO_ALLOWED_HOSTS to explicit production hostnames.')
 
 
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'config.admin.CampusFixAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -44,6 +48,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'tickets',
+    'publications',
 ]
 
 MIDDLEWARE = [
@@ -146,3 +151,17 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
 ]
+
+if not DEBUG:
+    CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()]
+    if not CSRF_TRUSTED_ORIGINS:
+        raise RuntimeError('Set DJANGO_CSRF_TRUSTED_ORIGINS to explicit HTTPS origins in production.')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = 'same-origin'
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', 'true').lower() == 'true'
+    if os.environ.get('DJANGO_TRUST_PROXY_HTTPS', 'false').lower() == 'true':
+        SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'

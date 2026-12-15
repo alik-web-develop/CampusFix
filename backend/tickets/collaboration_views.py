@@ -8,7 +8,7 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsActiveAuthenticated, IsTechnician, get_visible_tickets_queryset, is_technician
+from accounts.permissions import IsActiveAuthenticated, IsTicketOperator, can_process_tickets, get_visible_tickets_queryset, is_technician
 from tickets.activity_services import lock_ticket_for_write, record_ticket_activity
 from tickets.collaboration_serializers import (
     CommentCreateSerializer,
@@ -39,15 +39,18 @@ def get_visible_ticket(user, ticket_id):
 
 @method_decorator(never_cache, name='dispatch')
 class TechnicianListView(generics.ListAPIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTicketOperator]
     serializer_class = TechnicianSerializer
     pagination_class = None
 
     def get_queryset(self):
-        return User.objects.filter(
+        candidates = User.objects.filter(
             is_active=True,
             groups__name='Staff',
+            technician_profile__is_available=True,
         ).distinct().order_by('username', 'id')
+        eligible_ids = [user.pk for user in candidates if is_technician(user)]
+        return candidates.filter(pk__in=eligible_ids)
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -61,7 +64,7 @@ class TicketCommentListCreateView(APIView):
 
     def post(self, request, ticket_pk):
         ticket = get_visible_ticket(request.user, ticket_pk)
-        if not (is_technician(request.user) or ticket.author_id == request.user.pk):
+        if not (can_process_tickets(request.user) or ticket.author_id == request.user.pk):
             raise PermissionDenied('Only the ticket owner or a technician may comment.')
         serializer = CommentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -70,7 +73,7 @@ class TicketCommentListCreateView(APIView):
                 current = lock_ticket_for_write(ticket.pk)
                 if not get_visible_tickets_queryset(request.user, Ticket.objects.all()).filter(pk=current.pk).exists():
                     raise Http404
-                if not (is_technician(request.user) or current.author_id == request.user.pk):
+                if not (can_process_tickets(request.user) or current.author_id == request.user.pk):
                     raise PermissionDenied('Only the ticket owner or a technician may comment.')
                 if current.status == Ticket.Status.RESOLVED:
                     raise PermissionDenied('Resolved tickets do not accept comments.')

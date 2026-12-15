@@ -2,7 +2,7 @@ const AUTH_PATHS = new Set(['/login', '/register'])
 
 export function getSafeRedirectTarget(from) {
   if (!from) {
-    return '/dashboard'
+    return '/home'
   }
 
   let candidate = ''
@@ -18,12 +18,12 @@ export function getSafeRedirectTarget(from) {
     candidate.startsWith('//') ||
     candidate.includes('://')
   ) {
-    return '/dashboard'
+    return '/home'
   }
 
   const pathname = candidate.split('?')[0].split('#')[0]
   if (AUTH_PATHS.has(pathname)) {
-    return '/dashboard'
+    return '/home'
   }
 
   return candidate

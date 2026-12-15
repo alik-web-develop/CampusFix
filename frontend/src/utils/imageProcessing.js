@@ -6,6 +6,14 @@ export const IMAGE_LIMITS = Object.freeze({
   maxDecodePixels: 60_000_000,
 })
 
+export const PUBLICATION_IMAGE_LIMITS = Object.freeze({
+  maxBytes: 2 * 1024 * 1024,
+  maxDimension: 2560,
+  maxPixels: 50_000_000,
+  maxBrowserInputBytes: 25 * 1024 * 1024,
+  maxDecodePixels: 50_000_000,
+})
+
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
 const JPEG_SOFS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
 
@@ -91,10 +99,10 @@ function parseWebp(bytes) {
   return { format: 'WEBP', width, height, animated }
 }
 
-async function inspectImage(file) {
+async function inspectImage(file, limits) {
   if (file.size <= 0) throw new Error('This file is empty.')
-  if (file.size > IMAGE_LIMITS.maxBrowserInputBytes) {
-    throw new Error('This image is too large to process safely in the browser (maximum 50 MiB).')
+  if (file.size > limits.maxBrowserInputBytes) {
+    throw new Error(`This image is larger than the ${formatFileSize(limits.maxBrowserInputBytes)} original-file limit.`)
   }
   const bytes = new Uint8Array(await file.arrayBuffer())
   let image
@@ -105,8 +113,8 @@ async function inspectImage(file) {
 
   if (image.animated) throw new Error('Animated images are not accepted. Choose a still image; animation is never flattened automatically.')
   if (!image.width || !image.height) throw new Error('This image has invalid dimensions.')
-  if (image.width * image.height > IMAGE_LIMITS.maxDecodePixels) {
-    throw new Error('This image has too many pixels to process safely in the browser.')
+  if (image.width * image.height > limits.maxDecodePixels) {
+    throw new Error(`This image exceeds the ${limits.maxDecodePixels.toLocaleString()}-pixel decoding limit.`)
   }
   return image
 }
@@ -163,15 +171,15 @@ export function formatFileSize(size) {
     : `${(size / (1024 * 1024)).toFixed(2)} MB`
 }
 
-export async function prepareImageFile(file) {
-  const header = await inspectImage(file)
+export async function prepareImageFile(file, limits = IMAGE_LIMITS) {
+  const header = await inspectImage(file, limits)
   const bitmap = await decodeImage(file)
   const width = bitmap.width
   const height = bitmap.height
   const pixels = width * height
-  const needsResize = width > IMAGE_LIMITS.maxDimension || height > IMAGE_LIMITS.maxDimension || pixels > IMAGE_LIMITS.maxPixels
+  const needsResize = width > limits.maxDimension || height > limits.maxDimension || pixels > limits.maxPixels
   // Keep a small margin for the server's mandatory sanitation re-encode.
-  const needsCompression = file.size > IMAGE_LIMITS.maxBytes - 256 * 1024
+  const needsCompression = file.size > limits.maxBytes - Math.min(256 * 1024, Math.floor(limits.maxBytes * 0.1))
 
   if (!needsResize && !needsCompression) {
     bitmap.close?.()
@@ -180,9 +188,9 @@ export async function prepareImageFile(file) {
 
   let scale = Math.min(
     1,
-    IMAGE_LIMITS.maxDimension / width,
-    IMAGE_LIMITS.maxDimension / height,
-    Math.sqrt(IMAGE_LIMITS.maxPixels / pixels),
+    limits.maxDimension / width,
+    limits.maxDimension / height,
+    Math.sqrt(limits.maxPixels / pixels),
   )
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d', { alpha: true })
@@ -208,7 +216,7 @@ export async function prepareImageFile(file) {
         const attemptQualities = type === 'image/png' ? [undefined] : qualities
         for (const quality of attemptQualities) {
           const blob = await canvasBlob(canvas, type, quality)
-          if (blob.size <= IMAGE_LIMITS.maxBytes) {
+          if (blob.size <= limits.maxBytes) {
             const optimizedFile = makeOutputFile(blob, file)
             return {
               file: optimizedFile,
@@ -229,5 +237,5 @@ export async function prepareImageFile(file) {
     canvas.width = 0
     canvas.height = 0
   }
-  throw new Error('This image could not be reduced below the 5 MiB upload limit. Choose a smaller image.')
+  throw new Error(`This image could not be reduced below the ${formatFileSize(limits.maxBytes)} optimized-file limit. Choose a smaller image.`)
 }

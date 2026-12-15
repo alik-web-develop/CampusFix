@@ -17,9 +17,12 @@ from accounts.permissions import (
     IsActiveAuthenticated,
     IsOwnerOfOpenTicket,
     IsTechnicianObjectPermission,
+    can_process_tickets,
     get_visible_tickets_queryset,
+    is_manager,
     is_technician,
 )
+from accounts.models import TechnicianProfile
 from tickets.activity_services import lock_ticket_for_write, record_ticket_activity
 from tickets.collaboration_serializers import TicketAssignmentSerializer, TechnicianSerializer
 from tickets.models import Category, Ticket, TicketActivity
@@ -101,6 +104,7 @@ class TicketViewSet(
         priority_param = params.get('priority', '').strip()
         category_param = params.get('category', '').strip()
         assigned_param = params.get('assigned', '').strip()
+        assignee_param = params.get('assignee', '').strip()
 
         errors = {}
         if status_param and status_param not in Ticket.Status.values:
@@ -123,13 +127,24 @@ class TicketViewSet(
         if assigned_param and assigned_param != 'me':
             errors['assigned'] = ['Allowed value: me.']
 
+        assignee_id = None
+        if assignee_param:
+            if not assignee_param.isdigit() or int(assignee_param) <= 0:
+                errors['assignee'] = ['Assignee must be a positive integer ID.']
+            elif not is_manager(self.request.user):
+                raise PermissionDenied('Only managers may filter tickets by technician.')
+            else:
+                assignee_id = int(assignee_param)
+
         if errors:
             raise ValidationError(errors)
 
         if assigned_param == 'me':
-            if not is_technician(self.request.user):
-                raise PermissionDenied('Only technicians may filter their assignments.')
+            if not can_process_tickets(self.request.user):
+                raise PermissionDenied('Only ticket operators may filter their assignments.')
             queryset = queryset.filter(assignee_id=self.request.user.pk)
+        if assignee_id is not None:
+            queryset = queryset.filter(assignee_id=assignee_id)
 
         if search:
             queryset = queryset.filter(
@@ -407,8 +422,8 @@ class TicketViewSet(
     @action(detail=True, methods=['patch'], url_path='assignment')
     def assignment(self, request, pk=None):
         ticket = self.get_object()
-        if not is_technician(request.user):
-            raise PermissionDenied('Technician role is required to assign tickets.')
+        if not can_process_tickets(request.user):
+            raise PermissionDenied('Ticket operator capability is required to assign tickets.')
         serializer = TicketAssignmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         assignee = serializer.validated_data['assignee']
@@ -417,8 +432,8 @@ class TicketViewSet(
                 current = lock_ticket_for_write(ticket.pk)
                 if current.status == Ticket.Status.RESOLVED:
                     raise PermissionDenied('Resolved tickets cannot be reassigned.')
-                if assignee is not None and not is_technician(assignee):
-                    raise ValidationError({'assignee_id': ['The selected user is not an active technician.']})
+                if assignee is not None and (not is_technician(assignee) or not TechnicianProfile.objects.filter(user_id=assignee.pk, is_available=True).exists()):
+                    raise ValidationError({'assignee_id': ['The selected user is not an available active technician.']})
                 old_assignee_id = current.assignee_id
                 old_assignee_name = current.assignee.get_username() if current.assignee_id else None
                 new_assignee_id = assignee.pk if assignee else None

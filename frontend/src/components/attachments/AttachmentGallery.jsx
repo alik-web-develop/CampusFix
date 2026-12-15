@@ -3,6 +3,7 @@ import { ImagePlus, RefreshCw, Trash2, X } from 'lucide-react'
 
 import { deleteTicketAttachment, fetchTicketAttachments, notifyTicketsChanged, uploadTicketAttachment } from '../../api/tickets'
 import { useAuth } from '../../hooks/useAuth'
+import { hasCapability } from '../../utils/roles'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { LoadingState } from '../ui/LoadingState'
@@ -21,7 +22,7 @@ export function AttachmentGallery({ ticket }) {
   const [lightbox, setLightbox] = useState(null)
   const [actionError, setActionError] = useState('')
   const unresolved = ticket.status !== 'RESOLVED'
-  const canUpload = unresolved && (user?.role === 'technician' || ticket.author.id === user?.id && ticket.status === 'OPEN')
+  const canUpload = unresolved && (hasCapability(user, 'tickets:process') || ticket.author.id === user?.id && ticket.status === 'OPEN')
 
   const load = useCallback((signal) => fetchTicketAttachments(ticket.id, signal), [ticket.id])
   useEffect(() => {

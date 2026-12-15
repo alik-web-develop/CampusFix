@@ -4,7 +4,7 @@ Educational-facility maintenance issue tracker (MVP).
 
 ## Current Status
 
-Phase 8 (Premium UI & Analytics) refreshes the existing dark interface and adds client-side charts/sections using the current role-scoped ticket, stats, and activity APIs. Existing ticket, authentication, CSRF, attachment, collaboration, and draft contracts remain unchanged.
+Phases 9–10 add Campus Home and publications, application roles, management tools, and the Telegram Mini App on top of the Phase 8 Warm Ambient UI. Publication covers use the same private local image storage and Pillow sanitization as ticket attachments, with publication-specific preparation limits documented below. Password/session authentication and existing ticket workflows remain available.
 
 ## Prerequisites (Windows)
 
@@ -334,3 +334,110 @@ cd frontend
 npm run lint
 npm run build
 ```
+
+## Phase 9 & 10 — Campus platform and Telegram Mini App
+
+The approved roadmap for this workspace now prioritizes Campus Home, publications, application roles, manager tools, and the Telegram Mini App. Google sign-in is excluded. This replaces the earlier planned profile/Google sequence for future work; no profile/avatar or Google authentication code was added.
+
+### Roles and capabilities
+
+The application resolves roles from Django Groups and a centralized capability map in `accounts.permissions`:
+
+| Role | Application capabilities |
+| --- | --- |
+| Student | Published campus news, own ticket workflow, FAQ |
+| Teacher | Same permissions as Student; distinct `application_role` and display name |
+| Technician | Student capabilities, campus tickets, processing, assignments |
+| Manager | Campus ticket operations, technician workload/availability, publication management |
+| Admin | Manager capabilities plus role management |
+
+The hierarchy is not an authorization shortcut. Existing `Staff` group membership remains the technician role and assignment eligibility source; `is_staff` alone grants no application role. Django superusers resolve to Admin; the optional `Admin` group is an explicit application role. Contradictory non-admin role group membership resolves to Student until an administrator sets one role. Existing ordinary users are added to Student by the new migration unless they already belong to a designated role group or Staff. Public signup accepts no role input and creates Student memberships.
+
+Authentication retains the legacy `role` values (`reporter` / `technician`) for older clients and adds `application_role`, `display_role`, and explicit `capabilities`. Manager UI checks are supplemental: APIs recheck capability and target role. Only application Admin can change application roles; only a Django superuser can grant the Admin group. Managers cannot edit roles, Django flags, credentials, or accounts through these endpoints. `/admin/` is superuser-only even when another user has `is_staff=True`.
+
+### Publication and management APIs
+
+Publication content is plain text; the frontend renders it as React text with line breaks, never as HTML. Covers use the shared Pillow decode/re-encode utility and the existing private attachment storage. The browser prepares supported photographs before upload; the backend independently decodes, validates, re-encodes, and serves files only from the permission-checked cover endpoint.
+
+#### Publication cover preparation and limits
+
+- Accepted still raster formats: JPEG (`.jpg` and `.jpeg`), PNG, and WebP. HEIC/HEIF and AVIF are not supported because this application does not bundle a reliable decoder. Animated and corrupt images are rejected.
+- Original selection: maximum 25 MiB and 50 megapixels. The browser checks the file signature and dimensions before decode and shows a specific error when a file is unsupported, corrupt, animated, oversized, or cannot be decoded.
+- Prepared upload: preserve aspect ratio and EXIF orientation, do not upscale, resize the longest side to at most 2560 pixels, and target at most 2 MiB. Canvas re-encoding drops source metadata and retains transparency for PNG inputs through WebP output (with PNG fallback when WebP encoding is unavailable). Preparation uses a bounded number of resize/compression attempts.
+- Server independently accepts up to 25 MiB of JPEG/PNG/WebP upload input, validates the actual image bytes rather than trusting filename or MIME declarations, rejects animation/corruption, enforces at most 2560 pixels per side and 50 megapixels, strips metadata by re-encoding, and rejects sanitized output above 5 MiB. Ticket attachment limits remain 5 MiB, 4096 pixels per side, and 16 megapixels.
+- Covers share the existing `backend/private_media/publication-covers/` storage root and use random server-generated names. They have no public media URL. Authenticated readers may fetch published covers; managers may fetch draft or archived covers. Responses use the detected stored-image MIME type, `nosniff`, inline disposition, and private/no-store caching. Serialized cover URLs carry an `updated_at` version so replacements trigger a fresh browser request. Replacement/removal updates the database before the previous file is cleaned up; rejected or database-failed replacements retain the previous reference/file and clean up the newly stored file when its name is known.
+- The editor supports browse and drag/drop, preview, original/prepared sizes, optimization state, replacement/removal, retry after server errors, and preserves entered article data after a failed save. Native `fetch` does not expose upload-byte progress, so the UI shows an indeterminate “Uploading cover…” state and no fabricated percentages.
+
+#### Publication image regression checks
+
+The focused Django tests in `publications.tests` cover JPEG `.jpg`/`.jpeg`, PNG and WebP detection/serving, spoofed declarations, large original re-encoding, final stored-size and dimension/corruption rejection, published versus draft/archived access, no-cover creation, replacement/removal cleanup, and failed validation/database replacement preservation. Ticket attachment limits and permissions remain covered by `tickets.test_attachments` and the same shared sanitizer defaults.
+
+| Method / path | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/publications/?category=...` | Active authenticated user | Published list, optionally category filtered |
+| `GET /api/publications/{id}/` | Active authenticated user | Published article detail; drafts/archived return 404 |
+| `GET /api/publications/{id}/cover/` | Active authenticated user | Published cover; hidden article covers are manager-only |
+| `GET, POST /api/publications/management/` | Manager/Admin | Search/filter all states or create a draft |
+| `PATCH /api/publications/management/{id}/` | Manager/Admin | Edit explicit content fields and optional safe cover |
+| `POST /api/publications/management/{id}/action/` | Manager/Admin | `publish`, `unpublish`, `archive`, `pin`, `unpin` state operations |
+| `GET /api/auth/management/technicians/` | Manager/Admin | Availability and real assignment counts |
+| `PATCH /api/auth/management/technicians/{user_id}/` | Manager/Admin | Change `is_available`; existing assignments remain |
+| `GET /api/auth/management/roles/` | Admin | List accounts for role management |
+| `PATCH /api/auth/management/roles/{user_id}/` | Admin | Grant one application role; only a superuser grants Admin |
+| `GET /api/technicians/` | Technician/Manager/Admin | Available Staff-group users for assignment |
+| `PATCH /api/tickets/{id}/assignment/` | Ticket operator | Existing assignment workflow; backend rechecks technician availability |
+| `GET /api/tickets/?assignee={id}` | Manager/Admin | Filter campus tickets for workload review |
+
+Publication states are draft, published, and archived. Only published content is visible through article APIs. Pinning is restricted to published items. There is no delete action for published material; use archive. The explicit `seed_campus_announcements --author-id <id>` command adds fictional example articles only when manually run; no migration or startup command creates news content.
+
+### Frontend routes and entry animation
+
+Authenticated `/` now leads to `/home`. `/home` and `/news/:id` use the published-news APIs; `/dashboard`, tickets and `/faq` remain. `/management/publications` and `/management/technicians` are limited in the UI to Managers/Admins. `/management/roles` is Admin-only. The protected route checks improve navigation only; backend capabilities remain authoritative.
+
+On the first authenticated shell entry of a browser tab, CSS animates the shell, sidebar, header and content for under 700ms. `campusfix:entrance-seen:v1` is written to `sessionStorage` immediately before the animation starts. Refresh, route changes, theme changes and React re-renders do not replay it during that tab session. Storage failure or `prefers-reduced-motion` skips the animation; no application data is stored in the flag.
+
+### Telegram bot and Mini App
+
+The bot uses Python's standard library and the official [Telegram Bot API](https://core.telegram.org/bots/api). It implements `/start`, `/help`, a private-chat Web App button, bounded polling backoff, request timeouts and clean Ctrl+C shutdown. `backend/.env.example` contains empty placeholders for `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBAPP_URL`; this app does not automatically load `.env`, so set environment variables in the process that starts the bot. The token is server-side only. Telegram login, identity linking and automatic user provisioning are not implemented. The Mini App only opens the existing login/session application and never trusts `initDataUnsafe`.
+
+The official [Mini Apps SDK](https://core.telegram.org/bots/webapps) is loaded asynchronously; normal browser startup does not wait for it. When available, the bridge calls `ready()` and `expand()` and tracks viewport and safe-area values. CampusFix keeps an explicit Light or Dark preference and does not follow later operating-system or Telegram theme changes. The current same-origin session cookies and CSRF flow remain unchanged.
+
+No bot process is launched and no Telegram request is sent during implementation. Before a live test, manually rotate the previously exposed bot token in BotFather, then set fresh process environment values. Do not place the bot token in a Vite variable or source file. Local development can continue without a Telegram token. Telegram Mini App launch in normal production use requires a publicly reachable HTTPS URL configured in BotFather; localhost/Vite HTTP is not a live Telegram deployment.
+
+#### Local verification and migration commands
+
+Do not run migrations against existing local data until the Django server is stopped and the backup is complete. From PowerShell:
+
+```powershell
+# Stop Django in its terminal with Ctrl+C first. Then, from the repository root:
+$backupRoot = Join-Path $env:TEMP ("campusfix-before-p9-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $backupRoot | Out-Null
+Copy-Item .\backend\db.sqlite3 (Join-Path $backupRoot 'db.sqlite3')
+if (Test-Path .\backend\private_media) { Copy-Item .\backend\private_media (Join-Path $backupRoot 'private_media') -Recurse }
+
+Set-Location .\backend
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe -m unittest bot.test_telegram_bot -v
+..venv\Scripts\python.exe manage.py migrate
+..venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+```
+
+Start Vite separately from `frontend` with `npm run dev`. For the bot, rotate the exposed token in BotFather first. Then open another PowerShell window in `backend` and set fresh environment values without placing them in source or Vite configuration:
+
+```powershell
+$secureToken = Read-Host 'Fresh Telegram bot token' -AsSecureString
+$credential = [System.Management.Automation.PSCredential]::new('Telegram', $secureToken)
+$env:TELEGRAM_BOT_TOKEN = $credential.GetNetworkCredential().Password
+$env:TELEGRAM_WEBAPP_URL = 'https://your-campusfix-host.example'
+.\.venv\Scripts\python.exe -m bot.telegram_bot
+```
+
+For the optional Bot API menu configuration only, explicitly run `.\.venv\Scripts\python.exe manage.py set_telegram_menu_button`; this command makes a live Telegram API request and changes the bot's menu button. The `seed_campus_announcements` command also requires an explicit manager/Admin author ID and creates fictional rows in the selected database.
+
+The additive migrations are `accounts.0001_roles_and_technician_profile` and `publications.0001_initial`; migration application was not run by Codex. In the current Codex shell, the existing `.venv` launcher fails before Django starts because its configured WindowsApps Python executable is unavailable. Do not recreate that environment. Run the commands above in the existing working PowerShell environment and resolve any test/migration errors before accepting this integration.
+
+#### HTTPS production checklist
+
+Set `DJANGO_DEBUG=false`, a fresh environment-managed `DJANGO_SECRET_KEY`, explicit `DJANGO_ALLOWED_HOSTS`, and exact HTTPS `DJANGO_CSRF_TRUSTED_ORIGINS`. Production settings fail closed for missing secret, hosts, or trusted origins; secure session and CSRF cookies and SSL redirect are enabled in production mode. Set `DJANGO_TRUST_PROXY_HTTPS=true` only when a trusted reverse proxy strips and correctly sets `X-Forwarded-Proto`; otherwise leave the proxy header unset. Build the frontend with `npm run build`, run Django `collectstatic`, serve its WSGI application with a production-capable WSGI server, and configure the same trusted HTTPS origin for frontend/API/session cookies. The reverse proxy must terminate HTTPS and forward host/protocol correctly. Keep `backend/private_media` off public static/media routes; use only scoped API delivery. No server, tunnel, hosting account or public deployment was created. Configure the HTTPS URL as the BotFather Mini App URL before a live Telegram open test.

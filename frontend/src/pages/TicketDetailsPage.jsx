@@ -10,6 +10,7 @@ import { LoadingState } from '../components/ui/LoadingState'
 import { StatusDot } from '../components/ui/StatusDot'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../hooks/useAuth'
+import { hasCapability } from '../utils/roles'
 import { AttachmentGallery } from '../components/attachments/AttachmentGallery'
 import { TicketActivityTimeline, TicketAssignment, TicketComments } from '../components/TicketCollaboration'
 
@@ -78,14 +79,15 @@ export function TicketDetailsPage() {
   if (requestState.status === 'error') return <section className="section-card"><Alert variant="error">{requestState.code === 404 ? 'Ticket not found or you do not have access to it.' : requestState.error}</Alert><div className="ticket-form__actions"><Button variant="secondary" size="sm" onClick={retryTicket}><RefreshCw size={14} aria-hidden="true" /><span>Retry</span></Button><Link to="/tickets" className="cf-btn cf-btn--ghost cf-btn--sm">Back to tickets</Link></div></section>
   if (!ticket) return null
 
-  const isTechnician = user?.role === 'technician'
+  const isTechnician = hasCapability(user, 'tickets:process')
   const isOwner = ticket.author.id === user?.id
   const canEdit = isOwner && ticket.status === 'OPEN'
   const nextStatus = ticket.status === 'OPEN' ? 'IN_PROGRESS' : ticket.status === 'IN_PROGRESS' ? 'RESOLVED' : null
+  const returnTo = location.state?.returnTo
 
   return (
     <>
-      <div className="page-head"><div className="page-head__text"><span className="page-eyebrow">Ticket workspace · #{ticket.id}</span><h2 className="page-head__title">{ticket.title}</h2><p className="page-head__subtitle">{ticket.location} · opened {formatTicketDate(ticket.created_at)}</p></div><Link to="/tickets" className="cf-btn cf-btn--secondary"><ArrowLeft size={15} aria-hidden="true" /><span>Back to tickets</span></Link></div>
+      <div className="page-head"><div className="page-head__text"><span className="page-eyebrow">Ticket workspace · #{ticket.id}</span><h2 className="page-head__title">{ticket.title}</h2><p className="page-head__subtitle">{ticket.location} · opened {formatTicketDate(ticket.created_at)}</p></div>{returnTo ? <Button variant="secondary" onClick={() => navigate(-1)}><ArrowLeft size={15} aria-hidden="true" /><span>Back to list</span></Button> : <Link to="/tickets" className="cf-btn cf-btn--secondary"><ArrowLeft size={15} aria-hidden="true" /><span>Back to tickets</span></Link>}</div>
       {location.state?.notice && <Alert variant="success">{location.state.notice}</Alert>}
       {actionError && <Alert variant="error">{actionError}</Alert>}
       <section className="ticket-workspace" aria-label="Ticket workspace">

@@ -9,7 +9,7 @@ from django.utils.crypto import get_random_string
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from accounts.permissions import STAFF_GROUP_NAME
+from accounts.permissions import ROLE_ADMIN, STAFF_GROUP_NAME, get_user_role
 from tickets.models import Category, Ticket
 from tickets.views import TicketViewSet
 
@@ -376,16 +376,27 @@ class TicketCrudAndVisibilityTests(TicketApiTestBase):
             status.HTTP_404_NOT_FOUND,
         )
 
-        # is_staff and is_superuser without Staff group do NOT grant technician visibility.
-        for privileged_non_tech in (self.admin_only, self.superuser_only):
-            self.client.force_authenticate(user=privileged_non_tech)
-            res = self.client.get(self.tickets_url)
-            self.assertEqual(res.status_code, status.HTTP_200_OK)
-            self.assertEqual(res.json(), [])
-            self.assertEqual(
-                self.client.get(self.ticket_detail_url(t1.pk)).status_code,
-                status.HTTP_404_NOT_FOUND,
-            )
+        # Django is_staff alone grants no application role or campus visibility.
+        self.client.force_authenticate(user=self.admin_only)
+        staff_only_list = self.client.get(self.tickets_url)
+        self.assertEqual(staff_only_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(staff_only_list.json(), [])
+        self.assertEqual(
+            self.client.get(self.ticket_detail_url(t1.pk)).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # This project's explicit contract resolves Django superusers as Admin;
+        # Admin has tickets:campus, which is distinct from technician status access.
+        self.assertEqual(get_user_role(self.superuser_only), ROLE_ADMIN)
+        self.client.force_authenticate(user=self.superuser_only)
+        admin_list = self.client.get(self.tickets_url)
+        self.assertEqual(admin_list.status_code, status.HTTP_200_OK)
+        self.assertEqual([item['id'] for item in admin_list.json()], [t2.pk, t1.pk])
+        self.assertEqual(
+            self.client.get(self.ticket_detail_url(t1.pk)).status_code,
+            status.HTTP_200_OK,
+        )
 
         # Inactive user denied even if in Staff group.
         inactive_tech = User.objects.create_user(

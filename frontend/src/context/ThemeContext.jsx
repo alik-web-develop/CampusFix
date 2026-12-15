@@ -1,22 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 
 import { ThemeContext } from './themeContextValue'
 
 const STORAGE_KEY = 'campusfix:theme'
-const VALID_MODES = ['light', 'dark', 'system']
+const VALID_MODES = ['light', 'dark']
 
-function readStoredMode() {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY)
-    return VALID_MODES.includes(value) ? value : 'system'
-  } catch {
-    return 'system'
-  }
+function resolveLegacySystemMode() {
+  const telegramScheme = window.Telegram?.WebApp?.colorScheme
+  if (telegramScheme === 'dark' || telegramScheme === 'light') return telegramScheme
+  return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
 }
 
-function resolveMode(mode) {
-  if (mode !== 'system') return mode
-  return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
+function readStoredMode() {
+  let storedMode
+  try {
+    storedMode = window.localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return 'dark'
+  }
+  if (VALID_MODES.includes(storedMode)) return storedMode
+  if (storedMode !== 'system') return 'dark'
+
+  const resolvedMode = resolveLegacySystemMode()
+  try {
+    window.localStorage.setItem(STORAGE_KEY, resolvedMode)
+  } catch {
+    // Continue with the resolved preference for this page if storage is unavailable.
+  }
+  return resolvedMode
 }
 
 function applyTheme(theme) {
@@ -41,15 +52,7 @@ export function ThemeProvider({ children }) {
     }
   }, [])
 
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-    const applyResolvedTheme = () => applyTheme(resolveMode(mode))
-    applyResolvedTheme()
-
-    if (mode !== 'system' || !media) return undefined
-    media.addEventListener?.('change', applyResolvedTheme)
-    return () => media.removeEventListener?.('change', applyResolvedTheme)
-  }, [mode])
+  useLayoutEffect(() => applyTheme(mode), [mode])
 
   const value = useMemo(() => ({ mode, setMode: updateTheme }), [mode, updateTheme])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

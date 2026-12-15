@@ -3,7 +3,7 @@ export function statusLabel(status) {
 }
 
 export function statusVariant(status) {
-  return status === 'OPEN' ? 'warning' : status === 'IN_PROGRESS' ? 'primary' : 'success'
+  return status === 'OPEN' ? 'status-open' : status === 'IN_PROGRESS' ? 'status-progress' : 'status-resolved'
 }
 
 export function priorityVariant(priority) {

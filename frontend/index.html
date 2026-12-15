@@ -11,18 +11,25 @@
     <div id="root"></div>
     <script>
       (() => {
-        let mode = 'system'
+        let mode = 'dark'
         try {
           const stored = window.localStorage.getItem('campusfix:theme')
-          if (stored === 'light' || stored === 'dark' || stored === 'system') mode = stored
+          if (stored === 'light' || stored === 'dark') {
+            mode = stored
+          } else if (stored === 'system') {
+            const telegramScheme = window.Telegram?.WebApp?.colorScheme
+            const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
+            mode = telegramScheme === 'dark' || telegramScheme === 'light'
+              ? telegramScheme
+              : prefersDark ? 'dark' : 'light'
+            window.localStorage.setItem('campusfix:theme', mode)
+          }
         } catch {}
-        const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
-        const theme = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode
-        document.documentElement.dataset.theme = theme
-        document.documentElement.style.colorScheme = theme
+        document.documentElement.dataset.theme = mode
+        document.documentElement.style.colorScheme = mode
         document.querySelector('meta[name="theme-color"]')?.setAttribute(
           'content',
-          theme === 'dark' ? '#181513' : '#F6F1EA',
+          mode === 'dark' ? '#181513' : '#F6F1EA',
         )
       })()
     </script>

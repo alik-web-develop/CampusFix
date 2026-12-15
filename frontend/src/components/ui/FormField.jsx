@@ -13,6 +13,7 @@ export function FormField({
   autoComplete,
   disabled = false,
   required = false,
+  maxLength,
   showPasswordToggle = false,
 }) {
   const [passwordVisible, setPasswordVisible] = useState(false)
@@ -43,6 +44,7 @@ export function FormField({
           autoComplete={autoComplete}
           disabled={disabled}
           required={required}
+          maxLength={maxLength}
           aria-invalid={Boolean(error)}
           aria-describedby={errorId}
         />

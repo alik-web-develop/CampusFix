@@ -11,7 +11,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsActiveAuthenticated, get_visible_tickets_queryset, is_technician
+from accounts.permissions import IsActiveAuthenticated, can_process_tickets, get_visible_tickets_queryset
 from tickets.attachment_serializers import AttachmentCreateSerializer, AttachmentReadSerializer
 from tickets.attachment_services import allowed_content_type
 from tickets.activity_services import record_ticket_activity
@@ -45,7 +45,7 @@ def get_ticket(user, ticket_pk):
 def can_upload(user, ticket):
     if ticket.status == Ticket.Status.RESOLVED:
         return False
-    return is_technician(user) or ticket.author_id == user.pk and ticket.status == Ticket.Status.OPEN
+    return can_process_tickets(user) or ticket.author_id == user.pk and ticket.status == Ticket.Status.OPEN
 
 
 @method_decorator(never_cache, name='dispatch')
